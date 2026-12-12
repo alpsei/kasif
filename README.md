@@ -5,6 +5,8 @@ Türkçe belgeleri ve kod tabanlarını yerelde indeksleyip **TÜBİTAK BİLGEM 
 > **Built with Bilge** (*Bilge ile geliştirilmiştir*) — [bilge.gov.tr/license](https://bilge.gov.tr/license).
 > Kâşif bağımsız bir açık kaynak projesidir; resmi bir TÜBİTAK BİLGEM ürünü değildir.
 
+![Kâşif Canlı A/B Performans ve Maliyet Kıyaslaması](docs/benchmark.png)
+
 ---
 
 ## Neden Kâşif?
@@ -82,6 +84,8 @@ kasif-gui --config kasif.toml
 Açılan pencerede:
 1. **Klasör Ekle** veya **Dosya Ekle** ile aranmasını istediğiniz belgeleri/projeleri seçin.
 2. **İndeksle (Güncelle)** butonuna basın. İlk çalıştırmada model indirilir/yüklenir ve yerel SQLite veritabanı (`~/.kasif/index.db`) oluşturulur.
+
+![Kâşif Masaüstü Klasör ve İndeks Yöneticisi](docs/kasif-gui.png)
 
 İsterseniz arayüz yerine [kasif.toml.example](kasif.toml.example) dosyasını `kasif.toml` olarak kopyalayıp el ile de düzenleyebilirsiniz:
 
