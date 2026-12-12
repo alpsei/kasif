@@ -1,0 +1,10 @@
+KVKK Uyum ve Veri Güvenliği Notları
+
+1. Aydınlatma Yükümlülüğü ve Açık Rıza
+Kişisel veriler toplanırken veri sorumlusu, hangi verilerin hangi amaçla işleneceğini, kimlere aktarılabileceğini ve hukuki sebebini ilgili kişiye aydınlatma metni aracılığıyla açıkça bildirmelidir. Kanunda öngörülen istisnalar (sözleşmenin ifası, hukuki yükümlülük vb.) dışında kişisel verilerin işlenmesi için özgür iradeyle verilmiş, belirli bir konuya ilişkin açık rıza şarttır.
+
+2. Veri İhlali Bildirim Süresi
+İşlenen kişisel verilerin kanuni olmayan yollarla başkaları tarafından ele geçirilmesi, sızdırılması veya yetkisiz erişime uğraması durumunda veri sorumlusu, bu durumu öğrendiği tarihten itibaren en geç yetmiş iki saat içinde Kişisel Verileri Koruma Kuruluna bildirmekle yükümlüdür. İhlalden etkilenen kişilere de makul olan en kısa sürede doğrudan veya internet sitesi üzerinden duyuru yapılır.
+
+3. İlgili Kişinin Başvuru ve Silme Talebi
+Veri sahipleri kendi kişisel verilerinin işlenip işlenmediğini öğrenme, yanlış kayıtların düzeltilmesini isteme ve işlenme şartları ortadan kalktığında verilerin silinmesini veya anonim hale getirilmesini talep etme hakkına sahiptir. Veri sorumlusu, kendisine ulaşan bu başvuruları niteliğine göre en kısa sürede ve en geç otuz gün içinde ücretsiz olarak sonuçlandırmak zorundadır.

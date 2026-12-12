@@ -1,0 +1,38 @@
+# Kâşif yapılandırma örneği
+# Bu dosyayı `kasif.toml` adıyla kopyalayıp kendi yollarınıza göre düzenleyin.
+# Not: Windows yollarında ters eğik çizgi kaçış hatası olmaması için
+# tek tırnak ('C:\yol\...') veya ileri eğik çizgi ("C:/yol/...") kullanın.
+
+[model]
+# Seçenek 1: Hugging Face model kimliği (gated repo — önce lisans onayı ve `huggingface-cli login` gerekir)
+name = "BILGEM-AI/Bilge-embedding-1B"
+
+# Seçenek 2: Önceden indirilmiş yerel model klasörü (aşağıdaki satırı açıp üsttekini kapatabilirsiniz)
+# name = 'C:\Users\kullanici\modeller\Bilge-embedding-1B'
+
+# Çalıştırma cihazı: "auto" (CUDA varsa cuda, yoksa cpu) | "cuda" | "cpu" | "mps"
+device = "auto"
+
+# Model veri tipi: "auto" (cuda'da bfloat16, cpu'da float32) | "bfloat16" | "float32"
+dtype = "auto"
+
+[index]
+# İndekslenecek ve getir() aracıyla okunmasına izin verilecek klasörler
+folders = [
+    "~/Belgelerim",
+    # 'C:\projelerim\ornek-repo',
+]
+
+# SQLite indeks veritabanı yolu (çıkarılan PDF/DOCX görselleri aynı dizindeki .kasif_images/ içine kaydedilir)
+db = "~/.kasif/index.db"
+
+[chunk]
+# Belge parçalama hedef boyutları (kelime cinsinden)
+min_words = 200
+max_words = 400
+overlap_words = 40
+
+[search]
+# ara() için varsayılan sonuç sayısı ve her sonuçtaki en fazla özet karakteri
+default_k = 5
+max_snippet_chars = 400

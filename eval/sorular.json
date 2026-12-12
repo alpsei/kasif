@@ -1,0 +1,170 @@
+[
+  {
+    "id": "S01",
+    "tur": "belge",
+    "sorgu": "Ev sahibi yeni dönemde kiraya en çok ne kadar zam yapabilir?",
+    "hedef_dosya": "belgeler/kira_sozlesmesi_rehberi.md",
+    "beklenen_anahtar": ["TÜFE", "artış oranı"]
+  },
+  {
+    "id": "S02",
+    "tur": "belge",
+    "sorgu": "Kiralanan evden çıkarken başta verilen teminat parası bankadan nasıl geri alınır?",
+    "hedef_dosya": "belgeler/kira_sozlesmesi_rehberi.md",
+    "beklenen_anahtar": ["güvence bedeli", "üç ay"]
+  },
+  {
+    "id": "S03",
+    "tur": "belge",
+    "sorgu": "Kiracının evi boşaltma sözü verdiği belge kontratla aynı gün imzalanırsa geçerli olur mu?",
+    "hedef_dosya": "belgeler/kira_sozlesmesi_rehberi.md",
+    "beklenen_anahtar": ["tahliye taahhütnamesi", "teslim"]
+  },
+  {
+    "id": "S04",
+    "tur": "belge",
+    "sorgu": "Binanın çatısı akıtırsa veya mantolama yapılırsa parasını kiracı mı ev sahibi mi karşılar?",
+    "hedef_dosya": "belgeler/kira_sozlesmesi_rehberi.md",
+    "beklenen_anahtar": ["demirbaş", "mülk sahibine"]
+  },
+  {
+    "id": "S05",
+    "tur": "belge",
+    "sorgu": "Şirkette yedi yıldır çalışan bir personelin senede kaç gün tatil hakkı vardır?",
+    "hedef_dosya": "belgeler/is_hukuku_el_kitabi.md",
+    "beklenen_anahtar": ["yirmi gün", "yıllık ücretli izin"]
+  },
+  {
+    "id": "S06",
+    "tur": "belge",
+    "sorgu": "İki yıldır aynı yerde görev yapan çalışan işten ayrılacağını kaç hafta önceden haber vermeli?",
+    "hedef_dosya": "belgeler/is_hukuku_el_kitabi.md",
+    "beklenen_anahtar": ["altı hafta", "İhbar"]
+  },
+  {
+    "id": "S07",
+    "tur": "belge",
+    "sorgu": "Haftalık yasal saatin üstünde çalışınca saatlik maaş ne oranda artar ve yıllık sınır nedir?",
+    "hedef_dosya": "belgeler/is_hukuku_el_kitabi.md",
+    "beklenen_anahtar": ["yüzde elli", "iki yüz yetmiş"]
+  },
+  {
+    "id": "S08",
+    "tur": "belge",
+    "sorgu": "Askere giderken ya da evlenince istifa eden işçi tazminat alabilir mi?",
+    "hedef_dosya": "belgeler/is_hukuku_el_kitabi.md",
+    "beklenen_anahtar": ["kıdem tazminatı", "askerlik"]
+  },
+  {
+    "id": "S09",
+    "tur": "belge",
+    "sorgu": "Müşteri kayıtları çalındığında veya sızdığında yetkili kuruma kaç saat içinde haber verilmeli?",
+    "hedef_dosya": "belgeler/kvkk_uyum_notlari.txt",
+    "beklenen_anahtar": ["yetmiş iki saat", "Veri İhlali"]
+  },
+  {
+    "id": "S10",
+    "tur": "belge",
+    "sorgu": "Bir vatandaş kişisel kayıtlarının silinmesini isterse şirket en geç ne kadar sürede dönüş yapmalı?",
+    "hedef_dosya": "belgeler/kvkk_uyum_notlari.txt",
+    "beklenen_anahtar": ["otuz gün", "silinmesini"]
+  },
+  {
+    "id": "S11",
+    "tur": "belge",
+    "sorgu": "Bize kesilen ticari elektronik faturadaki hataya kaç gün içinde red yanıtı dönülebilir?",
+    "hedef_dosya": "belgeler/fatura_ve_vergi_ozeti.md",
+    "beklenen_anahtar": ["sekiz gün", "e-fatura"]
+  },
+  {
+    "id": "S12",
+    "tur": "belge",
+    "sorgu": "Muhasebe defterleri ve eski makbuzlar kanunen kaç yıl arşivde tutulmalıdır?",
+    "hedef_dosya": "belgeler/fatura_ve_vergi_ozeti.md",
+    "beklenen_anahtar": ["beş yıl", "on yıl"]
+  },
+  {
+    "id": "S13",
+    "tur": "belge",
+    "sorgu": "Bilinci kapalı gelen acil bir yaralıya doktor onay almadan tedavi uygulayabilir mi?",
+    "hedef_dosya": "belgeler/hasta_haklari_yonergesi.txt",
+    "beklenen_anahtar": ["acil durumlarda", "rıza aranmaksızın"]
+  },
+  {
+    "id": "S14",
+    "tur": "belge",
+    "sorgu": "Evden çalışanlara masa, sandalye ve ev interneti için ne kadar ödenek sağlanıyor?",
+    "hedef_dosya": "belgeler/sirket_uzaktan_calisma_politikasi.docx",
+    "beklenen_anahtar": ["750 TL", "12.000 TL"]
+  },
+  {
+    "id": "S15",
+    "tur": "kod",
+    "sorgu": "Son ödeme tarihi geçmiş borçlar için günlük ceza tutarını hesaplayan fonksiyon hangisi?",
+    "hedef_dosya": "kod/fatura_motoru.py",
+    "beklenen_anahtar": ["gecikme_faizi_uygula"]
+  },
+  {
+    "id": "S16",
+    "tur": "kod",
+    "sorgu": "Alışveriş sepetinde promosyon kodunun minimum harcama şartını denetleyen kod nerede?",
+    "hedef_dosya": "kod/fatura_motoru.py",
+    "beklenen_anahtar": ["indirim_kuponu_dogrula"]
+  },
+  {
+    "id": "S17",
+    "tur": "kod",
+    "sorgu": "Kullanıcı şifresini rastgele tuz ekleyerek kriptografik özet haline getiren işlev hangisi?",
+    "hedef_dosya": "kod/oturum_guvenligi.py",
+    "beklenen_anahtar": ["parola_ozetle"]
+  },
+  {
+    "id": "S18",
+    "tur": "kod",
+    "sorgu": "Belirli bir dakika içinde aşırı API isteği gelmesini engelleyen sınır kontrolü nerede yapılıyor?",
+    "hedef_dosya": "kod/oturum_guvenligi.py",
+    "beklenen_anahtar": ["hiz_siniri_kontrol_et"]
+  },
+  {
+    "id": "S19",
+    "tur": "kod",
+    "sorgu": "Üst dizinlere sızan dosya yollarını engelleyen güvenlik kontrolü hangi fonksiyonda?",
+    "hedef_dosya": "kod/oturum_guvenligi.py",
+    "beklenen_anahtar": ["izinli_klasor_dogrula"]
+  },
+  {
+    "id": "S20",
+    "tur": "kod",
+    "sorgu": "İki haftadan eski yedekleme dosyalarını diskten otomatik silen temizlik işlevi hangisi?",
+    "hedef_dosya": "kod/belge_izleyici.py",
+    "beklenen_anahtar": ["eski_yedekleri_temizle"]
+  },
+  {
+    "id": "S21",
+    "tur": "kod",
+    "sorgu": "Büyük I ve İ harflerinde bozulma olmadan metni küçük harfe çeviren yardımcı fonksiyon hangisi?",
+    "hedef_dosya": "kod/belge_izleyici.py",
+    "beklenen_anahtar": ["turkce_kucuk_harfe_cevir"]
+  },
+  {
+    "id": "S22",
+    "tur": "kod",
+    "sorgu": "Bağlantı koptuğunda bekleme süresini katlayarak isteği yeniden deneyen JavaScript fonksiyonu hangisi?",
+    "hedef_dosya": "kod/bildirim_istemcisi.js",
+    "beklenen_anahtar": ["tekrarDeneGeriCekilme"]
+  },
+  {
+    "id": "S23",
+    "tur": "kod",
+    "sorgu": "Telefona gönderilecek tek kullanımlık rakamsal giriş şifresini üreten kod hangisi?",
+    "hedef_dosya": "kod/bildirim_istemcisi.js",
+    "beklenen_anahtar": ["smsDogrulamaKoduUret"]
+  },
+  {
+    "id": "S24",
+    "tur": "kod",
+    "sorgu": "Arama çıktısında geçen kelimeleri kalın harflerle işaretleyip kısa önizleme kesen TypeScript işlevi hangisi?",
+    "hedef_dosya": "kod/arama_arayuzu.ts",
+    "beklenen_anahtar": ["vurguluOzetOlustur"]
+  }
+]

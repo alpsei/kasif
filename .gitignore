@@ -1,0 +1,30 @@
+# Sanal ortamlar
+.venv/
+venv/
+
+# Python önbellek ve derleme çıktıları
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+
+# Test ve lint önbellekleri
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# Yerel indeks, veritabanı ve çıkarılan görsel önbelleği
+*.db
+*.db-wal
+*.db-shm
+.kasif_images/
+
+# Kullanıcıya özel yapılandırma (kasif.toml.example repoda kalır)
+kasif.toml
+
+# Yerel geliştirme/ajan çalışma notları
+AGENT.md
+memory-bank/

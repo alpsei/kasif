@@ -1,0 +1,1 @@
+"""Belge ve kod parçalayıcıları."""
