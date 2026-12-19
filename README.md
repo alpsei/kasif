@@ -1,34 +1,122 @@
-# Kâşif
+<p align="center">
+  <img src="src/kasif/ui/assets/kasif_icon.png" alt="Kâşif Logosu" width="84" height="84" />
+</p>
 
-Türkçe belgeleri ve kod tabanlarını yerelde indeksleyip **TÜBİTAK BİLGEM `Bilge-embedding-1B`** modeliyle anlamsal olarak arayan, **Claude Code**, **agy**, **Cursor** ve diğer MCP istemcilerine bağlanan açık kaynaklı MCP sunucusu.
+<h1 align="center">Kâşif</h1>
+
+<p align="center">
+  <strong>Türkçe belgeler, kod tabanları ve görseller için yerel anlamsal arama, masaüstü RAG sohbet uygulaması ve MCP sunucusu.</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-255E8A?style=flat-square" alt="Python 3.10+" />
+  <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square" alt="Tauri v2" />
+  <img src="https://img.shields.io/badge/FastAPI-Local%20SSE-009688?style=flat-square" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/SQLite-FTS5%20%2B%20Vektör-0F3B57?style=flat-square" alt="SQLite FTS5" />
+  <img src="https://img.shields.io/badge/VRAM-6%20GB%20Dostu-16A34A?style=flat-square" alt="6 GB VRAM Dostu" />
+  <img src="https://img.shields.io/badge/Lisans-MIT-slate?style=flat-square" alt="MIT Lisansı" />
+</p>
 
 > **Built with Bilge** (*Bilge ile geliştirilmiştir*) — [bilge.gov.tr/license](https://bilge.gov.tr/license).
 > Kâşif bağımsız bir açık kaynak projesidir; resmi bir TÜBİTAK BİLGEM ürünü değildir.
 
-![Kâşif Canlı A/B Performans ve Maliyet Kıyaslaması](docs/benchmark.png)
+---
+
+## Kâşif Nedir?
+
+**Kâşif**, bilgisayarınızdaki Türkçe belgeleri, teknik PDF'leri, sunumları, tabloları, kaynak kodlarını ve yerel görselleri tamamen kendi cihazınızda indeksleyen; hem **Tauri v2 masaüstü sohbet ve görsel arama uygulaması** hem de **MCP (Model Context Protocol) sunucusu** olarak çalışan gizlilik odaklı bir yerel arama motorudur.
+
+- **Veri minimizasyonu ve gizlilik:** İndeksleme, OCR ve vektör araması tamamen makinenizde (SQLite + numpy) yapılır; Kâşif'in çekirdeği belgelerinizi internete yüklemez. Uzak bir LLM veya MCP istemcisi kullandığınızda **indeks yerelde kalır, modele yalnızca ilgili parçalar gider**. Ollama veya LM Studio ile eşleştirildiğinde uçtan uca tamamen çevrimdışı çalışır.
+- **Yüksek token ve maliyet tasarrufu:** Onlarca sayfalık PDF'lerin veya tüm proje klasörlerinin tamamını modele göndermek yerine yalnızca en alakalı bölümleri aktarır.
 
 ---
 
-## Neden Kâşif?
+## Öne Çıkan Özellikler
 
-- **Anlam bazlı Türkçe arama:** *"Ev sahibi kiraya en fazla ne kadar zam yapabilir?"* gibi metinde kelimesi kelimesine geçmeyen sorularda klasik `grep` yerine doğru bölümü bulur.
-- **Büyük token ve maliyet tasarrufu:** İndeksleme ve arama tamamen makinenizde (SQLite + numpy) yapılır. MCP istemcisi 75 sayfalık PDF'in veya tüm reponun tamamını okumak yerine yalnızca `ara()` ile bulunan ilgili parçaları `getir()` üzerinden okur.
-- **Belgeler ve kod tek çatı altında:**
-  - **Belgeler:** `.md`, `.txt`, `.pdf` (sayfa bazlı + anlamlı gömülü görseller), `.docx` (başlık, paragraf, Markdown tablo ve gömülü görseller).
-  - **Kod:** `.py`, `.js`/`.jsx`, `.ts`/`.tsx`, `.c`/`.h`, `.cpp`/`.hpp`, `.cs` (tamamen çevrimdışı `tree-sitter` AST ile fonksiyon/sınıf sınırları).
-- **Güvenli erişim sınırı:** MCP sunucusu `kasif.toml` üzerinde **salt okunur** kalır ve yalnızca sizin izin verdiğiniz klasör/dosyaları okuyabilir. Klasör ekleme/çıkarma yetkisi yalnızca sizin açtığınız masaüstü arayüzündedir (`kasif-gui`).
-
-> **Gizlilik notu:** Kâşif'in kendisi internete hiçbir veri göndermez; indeksleme ve vektör araması tamamen yerelde çalışır. Ancak bir MCP istemcisi `ara()` veya `getir()` sonucunu okuduğunda, döndürülen bu parçalar istemcinin bağlı olduğu dil modeline iletilir. Yani **indeks yerelde kalır, modele sadece ilgili parçalar gider**. Tamamen çevrimdışı kullanım için yerel bir LLM kullanan MCP istemcisi gerekir.
+- **Yerel Türkçe Semantik RAG (`BILGEM-AI/Bilge-embedding-1B`) ve Katı RAG (`strict_rag`):**
+  - 2048 boyutlu `Bilge-embedding-1B` vektörleri `float16` BLOB olarak saklanır; dinamik benzerlik eşiği (varsayılan `0,45`) alakasız gürültüyü eler.
+  - **Katı RAG** açıkken eşiği geçen belge parçası yoksa model çağrısı yapmadan sıfır tokenla kısa devre yanıt verir.
+  - Anlık yerel `w-bilge / wo-bilge` payload token karşılaştırması ile her yanıtta sağlanan tasarrufu gösterir.
+- **Çoklu Belge Desteği + Otomatik PDF OCR (`pypdfium2` + `RapidOCR`):**
+  - `.pdf`, `.docx`, `.xlsx`, `.csv`, `.html`/`.htm`, `.pptx`, `.md`, `.txt` belgeleri ile isteğe bağlı `tree-sitter` AST destekli kod dosyaları (`.py`, `.js`/`.ts`, `.c`/`.cpp`, `.cs`).
+  - PDF sayfalarındaki anlamlı gömülü görseller (kod ekran görüntüsü, yazmaç tablosu, grafik — `>= 150×150 px`) ve düşük metinli (`< 80` karakter) taranmış/slayt sayfaları `pypdfium2` + CPU tabanlı `RapidOCR` ile **tek geçişte** okunur; çıkan OCR metinleri hem Sohbet RAG (`chunks`) hem de Görsel Arama hattına aktarılır.
+- **Hibrit Görsel Arama (`alpsei/gozcu-bilge-v2` + `SigLIP` + `RapidOCR` + SQLite FTS5):**
+  - Yerel `.png`, `.jpg`, `.jpeg`, `.webp` dosyaları ve PDF içinden çıkarılan slayt/diyagram görselleri 768 boyutlu `DualResidualMLP` (`alpsei/gozcu-bilge-v2`) vektörleriyle indekslenir.
+  - Görsel benzerlik skoru, Türkçe karakter/büyük-küçük harf duyarsız **SQLite FTS5** OCR aramasıyla birleştirilir (`Hibrit` / `Görsel` / `Metin` rozetleri). `AUROC`, `AUPRC`, `EXTI_PR`, `OAuth` gibi teknik terimler geçen slayt ve ekran görüntüleri doğrudan öne çıkar; PDF görsellerine tıklandığında kaynak PDF dosyası varsayılan uygulamada açılır.
+- **6 GB VRAM Dostu Tembel Yükleme ve Otomatik Model Yöneticisi:**
+  - RTX 4050 (6 GB VRAM) gibi orta seviye GPU'lara göre tasarlanmıştır: görsel indekslerken yalnızca `SiglipVisionModel` yüklenir ve iş bitiminde `del` + `gc.collect()` + `torch.cuda.empty_cache()` ile VRAM boşaltılır. Metinle görsel aramada SigLIP hiç yüklenmez; RapidOCR ise tamamen CPU üzerinde (0 MB VRAM) çalışır.
+  - İlk açılışta eksik modelleri otomatik tespit eden **Model Kurulumu** ekranı ve **Ayarlar > Modeller** sekmesi ile mevcut yerel klasörü seçebilir veya Hugging Face'den canlı yüzde + MB/GB ilerlemesiyle indirebilirsiniz. Görsel arama modelleri isteğe bağlıdır; yalnızca `bilge` ile devam edilebilir.
+- **Esnek LLM Desteği ve Yerel Düşünme Modu Kontrolü:**
+  - **Yerel / OpenAI Uyumlu API:** Ollama, LM Studio veya uzak OpenAI uyumlu sunucularla SSE akışı; `qwen3.5:4b` gibi yerel düşünme destekli modeller için varsayılan kapalı **Yerel Model Düşünme Modu (Thinking)** (`think: false`, `/no_think`, akış `<think>` temizleme ve boş-yanıt koruması).
+  - **Abonelik Tabanlı Vanilya CLI Sağlayıcıları:** Sistemde kurulu `claude`, `agy`, `codex` CLI'larını MCP'siz izole modda çalıştırarak ek API anahtarı olmadan yerel RAG bağlamıyla sohbet imkânı.
+- **Dahili MCP Sunucusu:**
+  - Claude Code, `agy`, Cursor ve diğer MCP istemcileri için 5 hafif araç (`ara`, `getir`, `search_images`, `guncelle`, `gui_ac`) ve `kasif-gui` promptu.
 
 ---
 
-## 5 Dakikada Kurulum
+## Ekran Görüntüleri
+
+### 1. Yerel Semantik Sohbet, Katı RAG ve Token Tasarrufu
+Katı RAG aktifken Türkçe teknik soruya kaynak alıntılı yanıt, açık **Kaynaklar** çekmecesi ve anlık `w-bilge / wo-bilge` token karşılaştırması.
+
+![Kâşif Sohbet ve Katı RAG Ekranı](docs/screenshots/chat-rag.png)
+
+### 2. Hibrit Görsel Arama (`Gözcü-Bilge v2` + `RapidOCR` + `FTS5`)
+Türkçe sorguyla yerel görseller ve PDF içindeki slayt/diyagramlar arasında hibrit arama; `Hibrit`, `Metin`, `Görsel` eşleşme rozetleri ve kaynak PDF sayfa bilgisi (`ornek_ders_notu.pdf (Sayfa 12)`).
+
+![Kâşif Hibrit Görsel Arama Ekranı](docs/screenshots/image-search.png)
+
+### 3. İlk Açılış Model Kurulumu ve Yöneticisi
+Zorunlu `BİLGE` ve isteğe bağlı görsel arama modelleri (`SigLIP`, `Gözcü-Bilge v2`) için durum takibi, yerel klasör seçimi ve canlı Hugging Face indirme arayüzü.
+
+![Kâşif Model Kurulumu Ekranı](docs/screenshots/model-setup.png)
+
+### 4. Ayarlar (`Genel & RAG` ve `Modeller`)
+Yerel / OpenAI uyumlu API bağlantısı, **Yerel Model Düşünme Modu (Thinking)** anahtarı, dinamik RAG eşiği, Katı RAG ve CLI sağlayıcı durumları.
+
+![Kâşif Ayarlar Penceresi](docs/screenshots/settings.png)
+
+---
+
+## Mimari Özet
+
+```text
+kasif/
+├── desktop/                       # Tauri v2 + React 19 + TypeScript + Tailwind CSS v4 + shadcn/ui
+│   ├── src/
+│   │   ├── App.tsx                # Ana durum, SSE sohbet/indeks akışı ve model kurulum kontrolü
+│   │   ├── lib/api.ts             # Dinamik portlu yerel FastAPI REST/SSE istemcisi
+│   │   └── components/            # Sidebar, TopBar, ChatArea, ImageSearchView, ModelSetupModal, SettingsModal
+│   └── src-tauri/                 # Rust sidecar: boş port seçimi, python -m kasif.api yaşam döngüsü, dialog eklentisi
+├── src/kasif/
+│   ├── api.py                     # Yerel FastAPI + Uvicorn (127.0.0.1) REST + SSE arka ucu
+│   ├── server.py                  # MCP sunucusu (ara, getir, search_images, guncelle, gui_ac)
+│   ├── embed.py                   # BilgeEmbedder (lazy loading, CUDA BF16 / CPU FP32)
+│   ├── vision.py                  # GozcuVisionEmbedder (alpsei/gozcu-bilge-v2, 768-dim DualResidualMLP)
+│   ├── ocr.py                     # CPU tabanlı tembel RapidImageOCR (rapidocr-onnxruntime)
+│   ├── models_manager.py          # Model durum tespiti, yerel klasör doğrulama ve SSE HF indirici
+│   ├── store.py                   # index.db: files, chunks (float16), images, image_embeddings (float32) + image_ocr_fts (FTS5)
+│   ├── chat_store.py              # Ayrı chat.db (oturum/mesaj geçmişi) ve chat_settings.json (sağlayıcı/model_paths)
+│   ├── indexer.py                 # Artımlı belge/kod + PDF OCR + görsel indeksleme ve hibrit arama
+│   ├── chunkers/                  # belge.py, pdf_docx.py (pypdf + pypdfium2), extra_docs.py, kod.py
+│   └── providers/                 # openai_compat.py (Ollama/Thinking), cli.py (claude/agy/codex), tokens.py
+└── tests/                         # Birim, API, hibrit görsel arama, PDF OCR ve model yöneticisi testleri
+```
+
+**Çift SQLite ayrımı:**
+- **`~/.kasif/index.db`** (MCP ve masaüstü uygulaması ortak kullanır): Metin parçaları (`chunks`, `float16`), gömülü belge görselleri (`images`), görsel arama vektörleri (`image_embeddings`, 768-dim `float32`, `ocr_text`, `source_pdf`, `page_number`) ve `image_ocr_fts` (FTS5). PDF görsel önbelleği `~/.kasif/pdf_images/` altında tutulur.
+- **`~/.kasif/chat.db`** ve **`~/.kasif/chat_settings.json`**: Sohbet geçmişi, sağlayıcı tercihleri, `local_thinking_enabled` ve özel `model_paths` ayarları `index.db`'den tamamen ayrı saklanır.
+
+---
+
+## Kurulum ve Çalıştırma
 
 ### Gereksinimler
-- **Python 3.10 veya üzeri**
-- **RAM / VRAM:** `Bilge-embedding-1B` için önerilen ~4 GB VRAM (CUDA GPU) veya ~6–8 GB RAM (CPU)
+- **Python 3.12** (3.10+ uyumlu)
+- **Node.js 20+** ve **Rust** (yalnızca Tauri v2 masaüstü uygulamasını derlemek/geliştirmek için)
+- **Donanım:** NVIDIA CUDA destekli GPU önerilir (**6 GB VRAM** ile akıcı çalışır); GPU yoksa otomatik olarak CPU (`float32`) moduna geçer.
 
-### Adım 1: Repoyu klonlayın ve sanal ortam oluşturun
+### 1. Repoyu klonlayın ve Python ortamını hazırlayın
 
 **Windows (PowerShell):**
 ```powershell
@@ -46,205 +134,115 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-### Adım 2: Kâşif ve model bağımlılıklarını kurun
+### 2. PyTorch (CUDA) ve Kâşif bağımlılıklarını kurun
 
 ```bash
-# Kâşif + PDF/Word + AST kod parçalama desteğiyle kurulum
-pip install -e ".[pdf,kod]"
+# NVIDIA GPU (CUDA 12.4) için PyTorch (CPU kullanacaksanız standart `pip install torch` yeterlidir)
+pip install torch --index-url https://download.pytorch.org/whl/cu124
 
-# Bilge-embedding-1B modelini çalıştırmak için gerekli kütüphaneler
-pip install "torch>=2.5.0" "transformers>=4.57.1" "sentence-transformers>=5.0.0"
+# Kâşif + belge/PDF OCR + görsel arama/RapidOCR + yerel FastAPI arka ucu
+pip install -e ".[pdf,vision,api]"
+
+# BİLGE ve SigLIP modelleri için çekirdek kütüphaneler
+pip install "transformers>=4.57.1" "sentence-transformers>=5.0.0"
+
+# (İsteğe bağlı) Kod dosyaları için çevrimdışı tree-sitter AST desteği ve testler
+pip install -e ".[kod,dev]"
 ```
 
-> **NVIDIA GPU (CUDA) notu:** Windows'ta GPU hızlandırması için PyTorch'un CUDA sürümünü [pytorch.org/get-started](https://pytorch.org/get-started/locally/) üzerinden kurmanız önerilir (örn. `pip install torch --index-url https://download.pytorch.org/whl/cu124`). GPU yoksa Kâşif otomatik olarak `cpu` + `float32` ile çalışır.
->
-> **İsteğe bağlı:** Yalnızca `.md`/`.txt` kullanacaksanız `pip install -e .` yeterlidir; `[pdf]` ve `[kod]` eklentileri isteğe bağlıdır.
+### 3. İlk Açılışta Model Kurulumu
 
-### Adım 3: `Bilge-embedding-1B` model erişimini açın
+`BILGEM-AI/Bilge-embedding-1B` Hugging Face üzerinde lisans onaylı (*gated*) bir modeldir:
+1. [BILGEM-AI/Bilge-embedding-1B](https://huggingface.co/BILGEM-AI/Bilge-embedding-1B) sayfasında TÜBİTAK BİLGEM `bilge-community-1.0` lisansını onaylayın ve terminalde `huggingface-cli login` ile giriş yapın.
+2. Masaüstü uygulamasını başlattığınızda eksik modeller **Model Kurulumu** ekranında otomatik listelenir:
+   - Modelleri daha önce indirdiyseniz **Klasör Seç** ile yerel klasörü gösterebilirsiniz (`chat_settings.json` içine kaydedilir).
+   - Veya **İndir** butonuyla Hugging Face üzerinden canlı yüzde ve MB/GB ilerlemesiyle indirebilirsiniz.
+   - Görsel arama modelleri (`google/siglip-so400m-patch14-384` ve `alpsei/gozcu-bilge-v2`) isteğe bağlıdır; dilediğiniz zaman **Ayarlar > Modeller** sekmesinden eklenebilir.
 
-`BILGEM-AI/Bilge-embedding-1B` Hugging Face üzerinde lisans onaylı (**gated**) olarak sunulur:
+### 4. Masaüstü Uygulamasını (Tauri v2) Başlatın
 
-1. [BILGEM-AI/Bilge-embedding-1B](https://huggingface.co/BILGEM-AI/Bilge-embedding-1B) sayfasına gidip TÜBİTAK BİLGEM `bilge-community-1.0` lisans koşullarını onaylayın.
-2. Terminalde Hugging Face hesabınızla oturum açın:
-   ```bash
-   huggingface-cli login
-   ```
-3. **Alternatif (yerel model klasörü):** Modeli bilgisayarınıza önceden indirdiyseniz `kasif.toml` içindeki `[model] name` alanına yerel klasör yolunu yazabilirsiniz; bu durumda Hugging Face girişi gerekmez.
-
-> **Güvenlik ve yükleme notu:** `Bilge-embedding-1B` özel çift yönlü dikkat (bidirectional attention) mimari kodu içerdiği için `trust_remote_code=True` ile yüklenir. Cihaz ve veri tipi otomatik seçilir (`cuda` varsa `bfloat16`, yoksa `cpu` + `float32`). MCP sunucusu hızlı açılsın diye model yalnızca ilk `ara()` veya `guncelle()` çağrısında yüklenir (*lazy loading*).
-
-### Adım 4: Klasörlerinizi ekleyin ve ilk indekslemeyi yapın
-
-En kolay yol, ek bağımlılık gerektirmeyen yerleşik masaüstü arayüzünü (`kasif-gui`) açmaktır:
+Tauri uygulaması açıldığında yerel FastAPI arka ucunu (`python -m kasif.api`) dinamik boş portta otomatik başlatır ve kapanırken temizler:
 
 ```bash
-kasif-gui --config kasif.toml
+cd desktop
+npm install
+npm run tauri dev
 ```
 
-Açılan pencerede:
-1. **Klasör Ekle** veya **Dosya Ekle** ile aranmasını istediğiniz belgeleri/projeleri seçin.
-2. **İndeksle (Güncelle)** butonuna basın. İlk çalıştırmada model indirilir/yüklenir ve yerel SQLite veritabanı (`~/.kasif/index.db`) oluşturulur.
-
-![Kâşif Masaüstü Klasör ve İndeks Yöneticisi](docs/kasif-gui.png)
-
-İsterseniz arayüz yerine [kasif.toml.example](kasif.toml.example) dosyasını `kasif.toml` olarak kopyalayıp el ile de düzenleyebilirsiniz:
-
-```toml
-[model]
-name = "BILGEM-AI/Bilge-embedding-1B"
-# Yerel klasör örneği (Windows):
-# name = 'C:\Users\kullanici\modeller\Bilge-embedding-1B'
-device = "auto"   # auto | cuda | cpu | mps
-dtype = "auto"    # auto | bfloat16 | float32
-
-[index]
-folders = ["~/Belgelerim"]
-db = "~/.kasif/index.db"
-
-[chunk]
-min_words = 200
-max_words = 400
-overlap_words = 40
-
-[search]
-default_k = 5
-max_snippet_chars = 400
+Üretim paketi oluşturmak için:
+```bash
+cd desktop
+npm run tauri build
 ```
 
-### Adım 5: MCP istemcinize bağlayın (Claude Code, `agy`, Cursor vb.)
+*(Yalnızca yerel API sunucusunu bağımsız çalıştırmak için: `python -m kasif.api --host 127.0.0.1 --port 8765 --config kasif.toml`)*
 
-Aşağıdaki örneklerde `/yol/kasif` veya `C:\\yol\\kasif` kısımlarını projeyi klonladığınız gerçek klasör yoluyla değiştirin.
+### 5. MCP İstemcisine Bağlama (Claude Code, `agy`, Cursor vb.)
 
-#### Standart `mcpServers` JSON (Claude Code `.mcp.json`, `agy`, Cursor)
+Aşağıdaki örnekte `/yol/kasif` (veya Windows'ta `C:\\yol\\kasif`) kısmını kendi proje klasörünüzle değiştirin:
 
-**Windows (`.venv` içindeki `kasif.exe` ile):**
 ```json
 {
   "mcpServers": {
     "kasif": {
       "command": "C:\\yol\\kasif\\.venv\\Scripts\\kasif.exe",
-      "args": [
-        "--config",
-        "C:\\yol\\kasif\\kasif.toml"
-      ]
+      "args": ["--config", "C:\\yol\\kasif\\kasif.toml"]
     }
   }
 }
 ```
 
-**macOS / Linux:**
-```json
-{
-  "mcpServers": {
-    "kasif": {
-      "command": "/yol/kasif/.venv/bin/kasif",
-      "args": [
-        "--config",
-        "/yol/kasif/kasif.toml"
-      ]
-    }
-  }
-}
-```
-
-*(Alternatif olarak `command` alanına Python yorumlayıcınızı verip `args` içine `["-m", "kasif.server", "--config", ".../kasif.toml"]` yazabilirsiniz.)*
-
-#### Claude Code CLI ile tek komutla ekleme
-
-```bash
-# Windows
-claude mcp add kasif -- "C:\yol\kasif\.venv\Scripts\kasif.exe" --config "C:\yol\kasif\kasif.toml"
-
-# macOS / Linux
-claude mcp add kasif -- /yol/kasif/.venv/bin/kasif --config /yol/kasif/kasif.toml
-```
-
-Bağlantı kurulduktan sonra MCP istemcinizde `/kasif-gui` (veya *"Kâşif arayüzünü aç"*) diyerek klasör yöneticisini doğrudan sohbet içinden de açabilirsiniz.
-
----
-
-## MCP Araçları ve Komutları
-
-Kâşif, oturum başına token yükünü en aza indirmek için **4 araç** ve **1 MCP promptu** sunar:
+#### MCP Araçları
 
 | Araç / Prompt | Açıklama |
 | --- | --- |
-| `ara(sorgu, k=5, tur=None)` | Yerel indekste Türkçe anlamsal arama yapar (`tur`: `"hepsi"`, `"belge"`, `"kod"`). Dosya yolu, satır/sayfa aralığı, kısaltılmış özet ve varsa bağlı görsel bilgisini döndürür. |
-| `getir(dosya, baslangic, bitis, gorsel_dahil=False)` | Yalnızca `kasif.toml` içinde izin verilen klasör/dosyaların ilgili satır/sayfa/paragraf aralığını okur. `gorsel_dahil=True` ile PDF/Word içindeki gömülü görselleri MCP `ImageContent` (base64) olarak ekler. |
-| `guncelle()` | İzinli yolları tarar, yalnızca yeni veya hash'i değişen dosyaları indeksler, silinen dosyaları (ve önbellekteki görsellerini) veritabanından temizler. |
-| `gui_ac()` | Parametre almaz; sunucunun aktif `kasif.toml` yoluyla `kasif-gui` masaüstü yönetim penceresini arka planda açar (`kasif.toml` MCP tarafında salt okunur kalır). |
-| Prompt: `kasif-gui` | Claude Code, `agy`, Cursor vb. MCP istemcilerinden doğrudan `gui_ac` aracını tetikleyip pencereyi açar. |
+| `ara(sorgu, k=5, tur=None)` | Yerel indekste Türkçe anlamsal metin/kod araması (`tur`: `"hepsi"`, `"belge"`, `"kod"`). |
+| `getir(dosya, baslangic, bitis, gorsel_dahil=False)` | İzinli klasördeki dosyadan ilgili aralığı ve istenirse gömülü görselleri (`ImageContent`) okur. |
+| `search_images(sorgu, k=5)` | Türkçe sorguyla yerel görseller ve PDF slaytları üzerinde `Gözcü-Bilge v2 + RapidOCR FTS5` hibrit araması yapar. |
+| `guncelle()` | Değişen dosyaları, PDF OCR metinlerini ve görselleri artımlı indeksler; silinenleri temizler. |
+| `gui_ac()` / Prompt `kasif-gui` | Aktif `kasif.toml` ile masaüstü yönetim arayüzünü açar (`kasif.toml` MCP tarafında salt okunur kalır). |
 
 ---
 
 ## Değerlendirme Sonuçları
 
-### 1. Türkçe Anlamsal Arama Ölçümü (`eval/`)
+![Kâşif Canlı A/B Performans ve Maliyet Kıyaslaması](docs/benchmark.png)
 
-[eval/run_eval.py](eval/run_eval.py) ile 11 dosya (6 Türkçe belge + 5 kod dosyası, 33 parça) ve 24 anlam bazlı Türkçe soru üzerinde gerçek `Bilge-embedding-1B` (`cuda` / `bfloat16`, `dim=2048`) ölçümleri ([eval/rapor.md](eval/rapor.md)):
+### Türkçe Anlamsal Arama (`eval/rapor.md`)
+11 dosya (6 Türkçe belge + 5 kod dosyası, 33 parça) ve 24 Türkçe soru üzerinde gerçek `Bilge-embedding-1B` (`cuda` / `bfloat16`) ölçümleri:
 
 | Metrik | Sonuç |
 | --- | --- |
 | **Genel Recall@1 / Recall@5** | **%95,8** (23/24) / **%100,0** (24/24) |
-| **Belge (`tur="belge"`) R@1 / R@5** | %92,9 (13/14) / %100,0 (14/14) |
-| **Kod (`tur="kod"`) R@1 / R@5** | %100,0 (10/10) / %100,0 (10/10) |
+| **Belge R@1 / R@5** | %92,9 (13/14) / %100,0 (14/14) |
+| **Kod R@1 / R@5** | %100,0 (10/10) / %100,0 (10/10) |
 | **Ortalama sorgu süresi** | **71,4 ms** |
-| **`float16` vs `float32` depolama** | Aynı doğruluk (maks. skor farkı `±0,00126`), **%36,8** daha küçük DB (`304 KB → 192 KB`) |
-| **Bağlam / token tasarrufu** | Tüm korpus (`~3.817` token) yerine `ara(k=3)` + `getir(top-1)` (`~448` token) ile **%88,3 azalma** |
+| **`float16` depolama kazancı** | Aynı doğruluk, **%36,8** daha küçük veritabanı |
+| **Bağlam / token tasarrufu** | Tüm korpus yerine ilgili parçalarla **%88,3** azalma |
 
-### 2. Canlı Claude Code A/B Token ve Maliyet Kıyaslaması (75 Sayfalık Gerçek PDF)
+### Canlı A/B Testi (75 Sayfalık Gerçek PDF)
 
-75 sayfalık gerçek bir gömülü sistemler ders notu PDF'i (**32 parça**, **197 benzersiz görsel**) üzerinde aynı Türkçe soru (*STM32F4 LED pinleri + EXTI blok diyagramı görseli*), `claude -p ... --output-format json` komutuyla iki ayrı sıfır oturumda (`claude-sonnet-5-5`) test edildi:
-
-| Metrik | Kâşif ile (MCP `ara` + `getir`) | Kâşif olmadan (Doğrudan `Read`) | Fark / Tasarruf |
-| --- | ---: | ---: | ---: |
-| **Toplam maliyet** | **$0,056** | $0,571 | **%90,2 tasarruf (~10,2× ucuz)** |
-| **Yeni bağlam tokeni (`cache_creation`)** | **6.252** | 136.910 | **%95,4 azalma (~21,9× az)** |
-| **Çıktı tokeni** | 1.776 | 1.476 | — |
-| **API yanıt süresi** | **15,0 sn** | 24,3 sn | **%38,4 daha hızlı** |
-| **Toplam süre** | 28,5 sn | 25,0 sn | Yerel model ilk yükleme dahil |
-
-- **Aynı doğruluk:** Her iki yöntem de hem STM32F4 LED pinlerini hem EXTI blok diyagramı görselini eksiksiz ve doğru yanıtladı.
-- **Maliyet ve bağlam kazanımı:** Kâşif tüm 75 sayfalık PDF'i modele göndermek yerine yalnızca ilgili slayt ve görselleri aktardığı için oturum maliyetini **10,2 kat**, yeni bağlam tokenini **21,9 kat** düşürdü.
-- **API hızı:** Çok daha küçük bağlam sayesinde LLM API yanıt süresi **%38,4** kısaldı; toplam süredeki +3,5 sn fark yalnızca yerel embedding modelinin soğuk başlatma süresinden kaynaklandı.
-
-### 3. Canlı `agy` A/B Token ve Performans Kıyaslaması (75 Sayfalık Gerçek PDF)
-
-Aynı 75 sayfalık gömülü sistemler PDF'i ve aynı soru (*STM32F4 yeşil/turuncu LED pinleri + EXTI blok diyagramı ve görseli*), `agy` üzerinde sıfır bağlamla (soğuk cache) ve aynı modelle iki izole oturumun gerçek transcript kayıtlarıyla ölçüldü:
-
-| Metrik | Kâşif ile (MCP `ara` + `getir`) | Kâşif olmadan (Doğrudan `read_file`) | Fark / Tasarruf |
-| --- | ---: | ---: | ---: |
-| **Yeni (`uncached`) girdi tokeni** | **36.122** *(cevap anı: 32.382)* | 64.877 *(cevap anı: 61.920)* | **%44,3 azalma (~1,80× az)** |
-| **Cache okuma tokeni** | **111.844** *(cevap anı: 84.826)* | 127.856 *(cevap anı: 67.986)* | **%12,5 azalma** |
-| **Efektif girdi (`cache = %10`)** | **47.306** *(cevap anı: 40.865)* | 77.663 *(cevap anı: 68.719)* | **%39,1 azalma (~1,64× az)** |
-| **Çıktı tokeni** | **4.090** *(cevap anı: 4.065)* | 5.114 *(cevap anı: 5.044)* | **%20,0 azalma** |
-| **Zirve bağlam (Peak Context)** | **30.758 token** | 62.827 token | **%51,0 azalma (yarı yarıya)** |
-| **Toplam süre** | **53 sn** | 109 sn (1 dk 49 sn) | **%51,4 daha hızlı (2,06×)** |
-| **Diyagramı PNG olarak çıkarma** | **Evet** (`media_0.png`) | Hayır | Yalnızca Kâşif ile |
-
-- **Aynı doğruluk, ekstra görsel yeteneği:** Her iki yöntem de LED pinlerini (`PD12`, `PD13`) ve Sayfa 52'deki EXTI diyagramını doğru okudu; Kâşif ek olarak gömülü diyagramı ayrı PNG dosyası olarak sunabildi.
-- **Bağlam ve hız farkı:** `read_file` sayfa seçemediği için 75 sayfanın tamamını (~46 bin ham token) tek seferde bağlama yükleyip 109 sn sürerken, Kâşif yalnızca ilgili 2–4 sayfayı çekerek zirve bağlamı **yarıya (%51)** indirdi, yanıt süresini **2,06×** hızlandırdı ve tipik API fiyatlandırmasında toplam maliyeti **~%33** düşürdü *(Kâşif'in daha fazla araç turu — 6–7 vs 3–4 — atmasına rağmen)*.
-- **Ne zaman hangisi avantajlı?** 3–10 sayfalık çok küçük tek PDF'lerde doğrudan okuma benzer maliyette olabilir; ancak 75+ sayfalık belgelerde, çoklu PDF klasörlerinde ve devam eden sohbetlerde Kâşif bağlamı ve maliyeti sabit tutarak belirgin avantaj sağlar.
+| İstemci | Kâşif ile | Kâşif olmadan | Kazanım |
+| --- | --- | --- | --- |
+| **Claude Code** | `$0,056` · `6.252` yeni bağlam tokeni · `15,0 sn` API | `$0,571` · `136.910` yeni bağlam tokeni · `24,3 sn` API | **%90,2 maliyet tasarrufu**, **%95,4 daha az bağlam**, **%38,4 daha hızlı** |
+| **`agy`** | `36.122` uncached girdi · `30.758` zirve bağlam · `53 sn` | `64.877` uncached girdi · `62.827` zirve bağlam · `109 sn` | **%44,3 daha az girdi**, **%51,0 daha küçük zirve**, **2,06× daha hızlı** |
 
 ---
 
 ## Geliştirme ve Testler
 
 ```bash
-# Geliştirme bağımlılıklarıyla kurulum ve birim testleri (model indirmez, FakeEmbedder kullanır)
-pip install -e ".[pdf,kod,dev]"
+# Tüm birim, API, görsel arama, PDF OCR ve model yöneticisi testleri (model indirmez, mock kullanır)
 pytest -v
-```
 
-Değerlendirme setini kendi makinenizde çalıştırmak için:
-
-```bash
-python eval/run_eval.py --model BILGEM-AI/Bilge-embedding-1B
+# Tauri ön yüz derleme doğrulaması
+cd desktop && npm run build
 ```
 
 ---
 
 ## Lisans ve Marka Atfı
 
-- Kâşif kaynak kodu **[MIT Lisansı](LICENSE)** ile lisanslanmıştır.
-- **Built with Bilge** (*Bilge ile geliştirilmiştir*) — Varsayılan olarak desteklenen `BILGEM-AI/Bilge-embedding-1B` modeli TÜBİTAK BİLGEM'in ayrı **`bilge-community-1.0`** lisansına ve marka/adlandırma politikasına tabidir ([https://bilge.gov.tr/license](https://bilge.gov.tr/license)). Model ağırlıkları bu repoda dağıtılmaz; kullanıcılar modeli doğrudan Hugging Face üzerinden kendi onaylarıyla edinir.
+- Kâşif kaynak kodu **[MIT Lisansı](LICENSE)** ile sunulur.
+- **Built with Bilge** (*Bilge ile geliştirilmiştir*) — `BILGEM-AI/Bilge-embedding-1B` modeli TÜBİTAK BİLGEM'in **`bilge-community-1.0`** lisansına tabidir ([https://bilge.gov.tr/license](https://bilge.gov.tr/license)).
+- **Görsel Arama Adaptörü:** `alpsei/gozcu-bilge-v2` ağırlıkları Apache 2.0 ile sunulur; görsel omurga olarak `google/siglip-so400m-patch14-384` kullanılır. Model ağırlıkları bu repoda dağıtılmaz.

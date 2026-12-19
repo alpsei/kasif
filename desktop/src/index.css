@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: "Segoe UI Variable Text", "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", "Inter", system-ui, sans-serif;
+    --font-mono: "Cascadia Code", "Consolas", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    border-color: #e2e8f0;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    background-color: #ffffff;
+    color: #16212b;
+  }
+}
+
+/* İnce, sakin kaydırma çubukları */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Markdown okuma tipografisi */
+.kasif-prose {
+  font-size: 14.5px;
+  line-height: 1.68;
+  color: #16212b;
+}
+.kasif-prose > *:first-child {
+  margin-top: 0;
+}
+.kasif-prose > *:last-child {
+  margin-bottom: 0;
+}
+.kasif-prose p {
+  margin: 0.55rem 0;
+}
+.kasif-prose h1,
+.kasif-prose h2,
+.kasif-prose h3,
+.kasif-prose h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+  margin-top: 1.15rem;
+  margin-bottom: 0.45rem;
+}
+.kasif-prose h1 {
+  font-size: 1.25rem;
+}
+.kasif-prose h2 {
+  font-size: 1.125rem;
+}
+.kasif-prose h3 {
+  font-size: 1rem;
+}
+.kasif-prose ul,
+.kasif-prose ol {
+  margin: 0.5rem 0;
+  padding-left: 1.35rem;
+}
+.kasif-prose ul {
+  list-style-type: disc;
+}
+.kasif-prose ol {
+  list-style-type: decimal;
+}
+.kasif-prose li {
+  margin: 0.25rem 0;
+}
+.kasif-prose blockquote {
+  margin: 0.7rem 0;
+  padding: 0.4rem 0.9rem;
+  border-left: 3px solid #255e8a;
+  background-color: #f6f9fc;
+  color: #475569;
+  border-radius: 0 6px 6px 0;
+}
+.kasif-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.85rem 0;
+  font-size: 13.5px;
+}
+.kasif-prose th,
+.kasif-prose td {
+  border: 1px solid #e2e8f0;
+  padding: 0.45rem 0.7rem;
+  text-align: left;
+}
+.kasif-prose th {
+  background-color: #f6f8fa;
+  font-weight: 600;
+  color: #1e293b;
+}
+.kasif-prose hr {
+  border: none;
+  border-top: 1px solid #e2e8f0;
+  margin: 1rem 0;
+}
+.kasif-prose code {
+  font-family: var(--font-mono);
+}

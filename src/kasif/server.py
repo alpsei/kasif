@@ -13,12 +13,25 @@ from mcp.server import MCPServer
 from mcp.types import ImageContent, TextContent
 
 from kasif import __version__
+from kasif.chat_store import load_chat_settings
+from kasif.chunkers.extra_docs import (
+    read_csv_rows,
+    read_html_blocks,
+    read_pptx_slides,
+    read_xlsx_rows,
+)
 from kasif.chunkers.pdf_docx import read_docx_paragraphs, read_pdf_pages
 from kasif.config import KasifConfig, load_config
-from kasif.embed import BilgeEmbedder, Embedder
-from kasif.indexer import ara as search_index
-from kasif.indexer import sync_targets
+from kasif.embed import BilgeEmbedder, Embedder, FakeEmbedder
+from kasif.indexer import (
+    ara as search_index,
+    search_images as search_image_index,
+    sync_targets,
+)
+from kasif.models_manager import get_all_models_status
+from kasif.ocr import ImageOCR
 from kasif.store import IndexStore
+from kasif.vision import GozcuVisionEmbedder, VisionEmbedder
 
 
 def _truncate_text(text: str, max_chars: int) -> str:
@@ -40,6 +53,9 @@ class KasifService:
         embedder: Embedder | None = None,
         *,
         embedder_factory: Callable[[], Embedder] | None = None,
+        vision_embedder: VisionEmbedder | None = None,
+        vision_embedder_factory: Callable[[], VisionEmbedder] | None = None,
+        ocr: ImageOCR | None = None,
         config_path: str | Path | None = None,
     ) -> None:
         self.config = config
@@ -50,12 +66,37 @@ class KasifService:
             else Path("kasif.toml").resolve()
         )
         self._embedder = embedder
-        self._embedder_factory = embedder_factory or (
-            lambda: BilgeEmbedder(
-                config.model.name,
-                device=config.model.device,
-                dtype=config.model.dtype,
-            )
+        self._embedder_factory = embedder_factory or self._default_embedder_factory
+        self._vision_embedder = vision_embedder
+        self._vision_embedder_factory = (
+            vision_embedder_factory or self._default_vision_embedder_factory
+        )
+        self._ocr = ocr
+
+    def _load_saved_model_paths(self) -> dict[str, str]:
+        if str(self.config.index.db) == ":memory:":
+            return {}
+        settings_path = self.config.index.db.parent / "chat_settings.json"
+        if not settings_path.exists():
+            return {}
+        return load_chat_settings(settings_path).model_paths
+
+    def _default_embedder_factory(self) -> Embedder:
+        return BilgeEmbedder(
+            self.config.model.name,
+            device=self.config.model.device,
+            dtype=self.config.model.dtype,
+            model_paths=self._load_saved_model_paths(),
+        )
+
+    def _default_vision_embedder_factory(self) -> VisionEmbedder:
+        return GozcuVisionEmbedder(
+            self.config.vision.adapter,
+            vision_backbone=self.config.vision.vision_backbone,
+            device=self.config.vision.device,
+            dtype=self.config.vision.dtype,
+            batch_size=self.config.vision.batch_size,
+            model_paths=self._load_saved_model_paths(),
         )
 
     @property
@@ -64,6 +105,13 @@ class KasifService:
         if self._embedder is None:
             self._embedder = self._embedder_factory()
         return self._embedder
+
+    @property
+    def vision_embedder(self) -> VisionEmbedder:
+        """Görsel adaptör modelini ilk ihtiyaç anında (lazy) oluşturur ve önbelleğe alır."""
+        if self._vision_embedder is None:
+            self._vision_embedder = self._vision_embedder_factory()
+        return self._vision_embedder
 
     def ara(
         self,
@@ -131,6 +179,14 @@ class KasifService:
             return read_pdf_pages(target, baslangic, bitis)
         if suffix == ".docx":
             return read_docx_paragraphs(target, baslangic, bitis)
+        if suffix == ".csv":
+            return read_csv_rows(target, baslangic, bitis)
+        if suffix == ".xlsx":
+            return read_xlsx_rows(target, baslangic, bitis)
+        if suffix in (".html", ".htm"):
+            return read_html_blocks(target, baslangic, bitis)
+        if suffix == ".pptx":
+            return read_pptx_slides(target, baslangic, bitis)
 
         all_lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
         selected = all_lines[baslangic - 1 : bitis]
@@ -187,6 +243,56 @@ class KasifService:
             )
         return blocks
 
+    def search_images(self, sorgu: str, k: int | None = None) -> str:
+        """Türkçe sorguyla indekslenmiş yerel görsellerde anlamsal arama yapar."""
+        limit = self.config.search.default_k if k is None else k
+        if limit <= 0:
+            raise ValueError("k pozitif bir tam sayı olmalıdır.")
+        results = search_image_index(
+            sorgu,
+            self.store,
+            self.embedder,
+            self.vision_embedder,
+            k=limit,
+        )
+        if not results:
+            return "Eşleşen görsel bulunamadı."
+
+        lines: list[str] = []
+        for idx, item in enumerate(results, start=1):
+            pct = max(0.0, min(1.0, item.score)) * 100.0
+            display_target = (
+                f"{item.source_pdf} (Sayfa {item.page_number})"
+                if item.source_pdf and item.page_number
+                else (item.source_pdf or item.path)
+            )
+            line = (
+                f"[{idx}] {display_target} "
+                f"(skor: {item.score:.3f} / %{pct:.1f}, kaynak: {item.match_source}, "
+                f"boyut: {item.width}x{item.height})"
+            )
+            if item.ocr_snippet:
+                line += f"\n    OCR: {item.ocr_snippet}"
+            lines.append(line)
+        return "\n".join(lines)
+
+    def _active_vision_embedder_for_sync(self) -> VisionEmbedder | None:
+        if (
+            self._vision_embedder is not None
+            or self._vision_embedder_factory != self._default_vision_embedder_factory
+        ):
+            return self.vision_embedder
+        # Testlerde FakeEmbedder enjekte edildiyse gerçek GPU SigLIP modelini tetikleme
+        if isinstance(self._embedder, FakeEmbedder):
+            return None
+        status = get_all_models_status(
+            model_paths=self._load_saved_model_paths(),
+            config=self.config,
+        )
+        if status.get("vision_ready", False):
+            return self.vision_embedder
+        return None
+
     def guncelle(self) -> str:
         """Yapılandırılmış klasör/dosya yollarını tarar, değişenleri indeksler ve silinenleri temizler."""
         stats = sync_targets(
@@ -196,6 +302,8 @@ class KasifService:
             min_words=self.config.chunk.min_words,
             max_words=self.config.chunk.max_words,
             overlap_words=self.config.chunk.overlap_words,
+            vision_embedder=self._active_vision_embedder_for_sync(),
+            ocr=self._ocr,
         )
 
         summary = (
@@ -204,6 +312,10 @@ class KasifService:
         )
         if stats.images_extracted > 0:
             summary += f", {stats.images_extracted} görsel çıkarıldı"
+        if stats.images_indexed > 0:
+            summary += f", {stats.images_indexed} görsel indekslendi"
+        if stats.images_ocr_updated > 0:
+            summary += f", {stats.images_ocr_updated} görsel OCR ile güncellendi"
         if stats.skipped > 0:
             summary += f", {stats.skipped} öğe atlandı"
         summary += "."
@@ -265,6 +377,10 @@ def create_server(service: KasifService) -> MCPServer:
             bitis=bitis,
             gorsel_dahil=gorsel_dahil,
         )
+
+    @mcp.tool(description="Türkçe sorguyla indekslenmiş yerel görsellerde anlamsal arama yapar.")
+    def search_images(sorgu: str, k: int = 5) -> str:
+        return service.search_images(sorgu=sorgu, k=k)
 
     @mcp.tool(description="Değişen dosyaları indeksler, silinenleri temizler.")
     def guncelle() -> str:

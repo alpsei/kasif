@@ -105,7 +105,7 @@ def test_create_server_registers_mcp_tools_and_kasif_gui_prompt(tmp_path: Path) 
         server = create_server(service)
         tools = asyncio.run(server.list_tools())
         tool_names = {tool.name for tool in tools}
-        assert tool_names == {"ara", "getir", "guncelle", "gui_ac"}
+        assert tool_names == {"ara", "getir", "guncelle", "gui_ac", "search_images"}
 
         gui_tool = next(t for t in tools if t.name == "gui_ac")
         assert gui_tool.input_schema.get("properties", {}) == {}

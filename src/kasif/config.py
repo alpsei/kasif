@@ -16,6 +16,8 @@ else:  # pragma: no cover
     import tomli as tomllib
 
 DEFAULT_MODEL_NAME = "BILGEM-AI/Bilge-embedding-1B"
+DEFAULT_VISION_ADAPTER = "alpsei/gozcu-bilge-v2"
+DEFAULT_VISION_BACKBONE = "google/siglip-so400m-patch14-384"
 DEFAULT_DB_PATH = "~/.kasif/index.db"
 VALID_DEVICES = frozenset({"auto", "cpu", "cuda", "mps"})
 VALID_DTYPES = frozenset({"auto", "float32", "bfloat16"})
@@ -56,6 +58,17 @@ class SearchConfig:
 
 
 @dataclass(frozen=True)
+class VisionConfig:
+    """Gözcü-Bilge v2 görsel arama modeli ayarları."""
+
+    adapter: str = DEFAULT_VISION_ADAPTER
+    vision_backbone: str = DEFAULT_VISION_BACKBONE
+    device: str = "auto"
+    dtype: str = "auto"
+    batch_size: int = 8
+
+
+@dataclass(frozen=True)
 class KasifConfig:
     """Kâşif'in tüm yapılandırma ayarları."""
 
@@ -63,6 +76,7 @@ class KasifConfig:
     index: IndexConfig = field(default_factory=IndexConfig)
     chunk: ChunkConfig = field(default_factory=ChunkConfig)
     search: SearchConfig = field(default_factory=SearchConfig)
+    vision: VisionConfig = field(default_factory=VisionConfig)
 
 
 def _resolve_path(raw: str, base_dir: Path) -> Path:
@@ -143,6 +157,32 @@ def _parse_search(section: dict[str, Any]) -> SearchConfig:
     return SearchConfig(default_k=default_k, max_snippet_chars=max_snippet_chars)
 
 
+def _parse_vision(section: dict[str, Any]) -> VisionConfig:
+    adapter = str(section.get("adapter", DEFAULT_VISION_ADAPTER))
+    vision_backbone = str(section.get("vision_backbone", DEFAULT_VISION_BACKBONE))
+    device = str(section.get("device", "auto"))
+    dtype = str(section.get("dtype", "auto"))
+    batch_size = int(section.get("batch_size", 8))
+
+    if device not in VALID_DEVICES:
+        raise ValueError(
+            f"Geçersiz görsel cihaz ayarı: {device!r}. Beklenen: auto, cpu, cuda veya mps."
+        )
+    if dtype not in VALID_DTYPES:
+        raise ValueError(
+            f"Geçersiz görsel dtype ayarı: {dtype!r}. Beklenen: auto, float32 veya bfloat16."
+        )
+    if batch_size <= 0:
+        raise ValueError("vision.batch_size pozitif bir tam sayı olmalıdır.")
+    return VisionConfig(
+        adapter=adapter,
+        vision_backbone=vision_backbone,
+        device=device,
+        dtype=dtype,
+        batch_size=batch_size,
+    )
+
+
 def load_config(path: str | Path | None = None) -> KasifConfig:
     """kasif.toml dosyasını okur; dosya yoksa mantıklı varsayılanları döndürür."""
     config_path = Path(path) if path is not None else Path("kasif.toml")
@@ -158,6 +198,7 @@ def load_config(path: str | Path | None = None) -> KasifConfig:
         index=_parse_index(data.get("index", {}), base_dir),
         chunk=_parse_chunk(data.get("chunk", {})),
         search=_parse_search(data.get("search", {})),
+        vision=_parse_vision(data.get("vision", {})),
     )
 
 

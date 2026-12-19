@@ -6,7 +6,7 @@ from collections import Counter
 import hashlib
 from pathlib import Path
 import re
-from typing import Any, Callable, Protocol, runtime_checkable
+from typing import Any, Callable, Mapping, Protocol, runtime_checkable
 
 import numpy as np
 
@@ -133,6 +133,7 @@ class BilgeEmbedder:
         device: str = "auto",
         dtype: str = "auto",
         dim: int = 2048,
+        model_paths: Mapping[str, str] | None = None,
         _loader: Callable[..., Any] | None = None,
         _torch_module: Any | None = None,
     ) -> None:
@@ -148,11 +149,20 @@ class BilgeEmbedder:
             raise ValueError("Vektör boyutu (dim) pozitif bir tam sayı olmalıdır.")
 
         if isinstance(model_name_or_path, Path):
-            self.model_name_or_path = str(model_name_or_path.expanduser())
+            resolved_source = str(model_name_or_path.expanduser())
         elif model_name_or_path.startswith("~"):
-            self.model_name_or_path = str(Path(model_name_or_path).expanduser())
+            resolved_source = str(Path(model_name_or_path).expanduser())
         else:
-            self.model_name_or_path = model_name_or_path
+            resolved_source = model_name_or_path
+
+        if model_paths:
+            custom_bilge = str(model_paths.get("bilge", "")).strip()
+            if custom_bilge:
+                candidate = Path(custom_bilge).expanduser().resolve()
+                if candidate.exists() and candidate.is_dir():
+                    resolved_source = str(candidate)
+
+        self.model_name_or_path = resolved_source
 
         self.device = device
         self.dtype = dtype

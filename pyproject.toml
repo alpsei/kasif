@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kasif"
-version = "0.1.0"
+version = "0.2.0"
 description = "Türkçe belgeler ve kod tabanları için yerel anlamsal arama MCP sunucusu"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -30,6 +30,7 @@ dependencies = [
 [project.scripts]
 kasif = "kasif.server:main"
 kasif-gui = "kasif.gui:main"
+kasif-api = "kasif.api:main"
 
 [project.optional-dependencies]
 kod = [
@@ -43,8 +44,26 @@ kod = [
 ]
 pdf = [
     "pypdf",
+    "pypdfium2",
     "python-docx",
+    "python-pptx",
+    "openpyxl",
+    "beautifulsoup4",
     "Pillow",
+]
+gui = [
+    "PySide6-Essentials",
+    "markdown-it-py",
+]
+api = [
+    "fastapi",
+    "uvicorn",
+]
+vision = [
+    "Pillow",
+    "safetensors",
+    "huggingface-hub",
+    "rapidocr-onnxruntime",
 ]
 dev = [
     "pytest",
@@ -52,6 +71,9 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"kasif.ui" = ["assets/*.svg", "assets/*.png", "assets/*.ico"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

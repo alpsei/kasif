@@ -163,7 +163,7 @@ def test_single_file_sync_getir_security_and_cleanup(tmp_path: Path) -> None:
         # MCP sunucusu kasif.toml değiştirme aracı sunmaz (salt okunur; gui_ac parametresizdir).
         server = create_server(service)
         tool_names = {t.name for t in asyncio.run(server.list_tools())}
-        assert tool_names == {"ara", "getir", "guncelle", "gui_ac"}
+        assert tool_names == {"ara", "getir", "guncelle", "gui_ac", "search_images"}
 
     # Dosyalar listeden çıkarılıp tekrar senkronize edilince veritabanı temizlenir.
     yol_cikar(izinli_dosya, cfg_file)

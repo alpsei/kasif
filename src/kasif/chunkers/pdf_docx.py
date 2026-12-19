@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import io
 from pathlib import Path
@@ -22,6 +22,8 @@ _REL_ID_ATTR = (
 DEFAULT_MIN_IMAGE_DIM = 100
 DEFAULT_MIN_IMAGE_BYTES = 1024
 DEFAULT_MAX_PAGES_PER_CHUNK = 2
+DEFAULT_PDF_OCR_MIN_CHARS = 80
+DEFAULT_PDF_VISION_MIN_DIM = 150
 
 
 class OptionalDependencyError(ImportError):
@@ -38,11 +40,21 @@ class ExtractedImage:
 
 
 @dataclass(frozen=True)
+class PdfVisualImage:
+    """PDF sayfasından Görsel Arama için çıkarılan JPEG görseli."""
+
+    page_number: int
+    image_path: str
+    ocr_text: str | None = None
+
+
+@dataclass(frozen=True)
 class DocumentExtraction:
-    """PDF veya DOCX dosyasından çıkarılan parçalar ve görseller."""
+    """PDF veya DOCX dosyasından çıkarılan parçalar, gömülü görseller ve PDF görsel arama öğeleri."""
 
     chunks: list[TextChunk]
     images: list[ExtractedImage]
+    pdf_visual_images: list[PdfVisualImage] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -291,10 +303,156 @@ def _import_docx() -> Any:
     return docx
 
 
+def _open_pdfium_document(file_path: Path) -> Any | None:
+    """pypdfium2 kuruluysa PDF belgesini açar (Windows Unicode yolları için bayt yedekli)."""
+    try:
+        import pypdfium2 as pdfium
+    except ImportError:
+        return None
+    try:
+        return pdfium.PdfDocument(str(file_path))
+    except Exception:
+        try:
+            return pdfium.PdfDocument(file_path.read_bytes())
+        except Exception:
+            return None
+
+
+def _render_pdfium_page_pil(
+    pdfium_doc: Any | None,
+    page_index: int,
+    *,
+    scale: float = 2.0,
+    max_side: int = 2048,
+) -> Any | None:
+    """Belirtilen 0-tabanlı PDF sayfasını PIL RGB görseline render eder."""
+    if pdfium_doc is None:
+        return None
+    page = None
+    bitmap = None
+    try:
+        page = pdfium_doc[page_index]
+        bitmap = page.render(scale=scale)
+        pil_img = bitmap.to_pil().convert("RGB")
+        if max(pil_img.size) > max_side:
+            from PIL import Image
+
+            pil_img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+        return pil_img
+    except Exception:
+        return None
+    finally:
+        if bitmap is not None:
+            try:
+                bitmap.close()
+            except Exception:
+                pass
+        if page is not None:
+            try:
+                page.close()
+            except Exception:
+                pass
+
+
+def _prepare_pdf_visual_jpeg(
+    *,
+    data: bytes | None = None,
+    pil_image: Any | None = None,
+    seen_hashes: set[str],
+    min_dim: int = DEFAULT_PDF_VISION_MIN_DIM,
+    min_bytes: int = DEFAULT_MIN_IMAGE_BYTES,
+) -> tuple[Any, bytes] | None:
+    """Anlamlı (>=150x150, tek renk olmayan, tekil) PDF görselini RGB PIL + JPEG baytına hazırlar."""
+    img = pil_image
+    if img is None and data:
+        try:
+            from PIL import Image
+
+            img = Image.open(io.BytesIO(data))
+        except Exception:
+            img = None
+    if img is None:
+        return None
+
+    width, height = img.size
+    if width < min_dim or height < min_dim:
+        return None
+    if _is_solid_color_image(img):
+        return None
+
+    try:
+        if img.mode in ("RGBA", "LA", "P"):
+            from PIL import Image
+
+            rgba = img.convert("RGBA")
+            bg = Image.new("RGB", rgba.size, (255, 255, 255))
+            bg.paste(rgba, mask=rgba.split()[-1])
+            rgb = bg
+        elif img.mode != "RGB":
+            rgb = img.convert("RGB")
+        else:
+            rgb = img
+
+        buf = io.BytesIO()
+        rgb.save(buf, format="JPEG", quality=88, optimize=True)
+        out_bytes = buf.getvalue()
+    except Exception:
+        return None
+
+    if len(out_bytes) < min_bytes:
+        return None
+
+    digest = hashlib.sha256(out_bytes).hexdigest()
+    if digest in seen_hashes:
+        return None
+    seen_hashes.add(digest)
+    return rgb, out_bytes
+
+
+def _save_pdf_visual_jpeg(
+    *,
+    data: bytes | None = None,
+    pil_image: Any | None = None,
+    target_dir: Path,
+    filename: str,
+    seen_hashes: set[str],
+    min_dim: int = DEFAULT_PDF_VISION_MIN_DIM,
+    min_bytes: int = DEFAULT_MIN_IMAGE_BYTES,
+) -> Path | None:
+    """Anlamlı (>=150x150, tek renk olmayan) PDF görselini JPEG olarak kaydeder."""
+    prepared = _prepare_pdf_visual_jpeg(
+        data=data,
+        pil_image=pil_image,
+        seen_hashes=seen_hashes,
+        min_dim=min_dim,
+        min_bytes=min_bytes,
+    )
+    if prepared is None:
+        return None
+    _, out_bytes = prepared
+    target_dir.mkdir(parents=True, exist_ok=True)
+    out_path = (target_dir / filename).resolve()
+    out_path.write_bytes(out_bytes)
+    return out_path
+
+
+def _run_pil_ocr(ocr: Any, pil_img: Any, hint: str) -> str:
+    if ocr is None or pil_img is None:
+        return ""
+    fn = getattr(ocr, "extract_text_from_pil", None)
+    if callable(fn):
+        try:
+            return str(fn(pil_img, hint=hint) or "").strip()
+        except Exception:
+            return ""
+    return ""
+
+
 def extract_pdf(
     path: str | Path,
     *,
     image_cache_dir: Path | None = None,
+    pdf_images_dir: Path | None = None,
     file_key: str | None = None,
     min_words: int = 200,
     max_words: int = 400,
@@ -302,73 +460,192 @@ def extract_pdf(
     max_pages_per_chunk: int = DEFAULT_MAX_PAGES_PER_CHUNK,
     min_image_dim: int = DEFAULT_MIN_IMAGE_DIM,
     min_image_bytes: int = DEFAULT_MIN_IMAGE_BYTES,
+    ocr: Any | None = None,
+    ocr_min_chars: int = DEFAULT_PDF_OCR_MIN_CHARS,
+    vision_min_image_dim: int = DEFAULT_PDF_VISION_MIN_DIM,
 ) -> DocumentExtraction:
-    """PDF dosyasını sayfa bazlı parçalar, küçük/tekrar eden görselleri eleyerek çıkarır."""
+    """PDF dosyasını sayfa bazlı parçalar, düşük metinli sayfalarda OCR uygular ve görselleri çıkarır."""
     pypdf = _import_pypdf()
     file_path = Path(path)
     reader = pypdf.PdfReader(str(file_path))
 
     blocks: list[_UnitBlock] = []
     images: list[ExtractedImage] = []
+    pdf_visual_images: list[PdfVisualImage] = []
     seen_hashes: set[str] = set()
-    target_dir = (
-        image_cache_dir / _cache_subdir_name(file_path, file_key)
-        if image_cache_dir is not None
-        else None
-    )
+    seen_visual_hashes: set[str] = set()
 
-    for page_no, page in enumerate(reader.pages, start=1):
-        page_images_count = 0
-        if target_dir is not None:
-            try:
-                page_images = list(page.images)
-            except Exception:
-                page_images = []
-            for img_idx, img_file in enumerate(page_images, start=1):
-                saved = _save_filtered_unique_image(
-                    getattr(img_file, "data", None),
-                    target_dir,
-                    f"sayfa_{page_no}_gorsel_{img_idx}",
-                    seen_hashes=seen_hashes,
-                    pil_image=getattr(img_file, "image", None),
-                    min_image_dim=min_image_dim,
-                    min_image_bytes=min_image_bytes,
-                )
-                if saved is not None:
-                    saved_path, mime_type = saved
-                    images.append(
-                        ExtractedImage(
-                            position=page_no,
-                            image_path=str(saved_path),
-                            mime_type=mime_type,
+    subdir = _cache_subdir_name(file_path, file_key)
+    target_dir = image_cache_dir / subdir if image_cache_dir is not None else None
+    vision_dir = pdf_images_dir / subdir if pdf_images_dir is not None else None
+
+    pdfium_doc: Any | None = None
+    pdfium_attempted = False
+
+    def _get_rendered_page(page_idx: int) -> Any | None:
+        nonlocal pdfium_doc, pdfium_attempted
+        if not pdfium_attempted:
+            pdfium_attempted = True
+            pdfium_doc = _open_pdfium_document(file_path)
+        return _render_pdfium_page_pil(pdfium_doc, page_idx)
+
+    try:
+        for page_no, page in enumerate(reader.pages, start=1):
+            page_images_count = 0
+            page_visual_count = 0
+            page_ocr_parts: list[str] = []
+            page_images: list[Any] = []
+            if target_dir is not None or vision_dir is not None or ocr is not None:
+                try:
+                    page_images = list(page.images)
+                except Exception:
+                    page_images = []
+
+            if target_dir is not None:
+                for img_idx, img_file in enumerate(page_images, start=1):
+                    saved = _save_filtered_unique_image(
+                        getattr(img_file, "data", None),
+                        target_dir,
+                        f"sayfa_{page_no}_gorsel_{img_idx}",
+                        seen_hashes=seen_hashes,
+                        pil_image=getattr(img_file, "image", None),
+                        min_image_dim=min_image_dim,
+                        min_image_bytes=min_image_bytes,
+                    )
+                    if saved is not None:
+                        saved_path, mime_type = saved
+                        images.append(
+                            ExtractedImage(
+                                position=page_no,
+                                image_path=str(saved_path),
+                                mime_type=mime_type,
+                            )
+                        )
+                        page_images_count += 1
+
+            # Anlamlı gömülü görsellerde (>=150x150) OCR yalnızca 1 kez çalışır;
+            # çıktı hem sayfa chunks (Sohbet RAG) hem de pdf_visual_images (Görsel Arama) için ortak kullanılır.
+            if vision_dir is not None or ocr is not None:
+                for img_file in page_images:
+                    prepared_visual = _prepare_pdf_visual_jpeg(
+                        data=getattr(img_file, "data", None),
+                        pil_image=getattr(img_file, "image", None),
+                        seen_hashes=seen_visual_hashes,
+                        min_dim=vision_min_image_dim,
+                        min_bytes=min_image_bytes,
+                    )
+                    if prepared_visual is None:
+                        continue
+
+                    rgb_pil, jpeg_bytes = prepared_visual
+                    page_visual_count += 1
+                    filename = f"page_{page_no}_img_{page_visual_count}.jpg"
+
+                    saved_jpg: Path | None = None
+                    if vision_dir is not None:
+                        vision_dir.mkdir(parents=True, exist_ok=True)
+                        saved_jpg = (vision_dir / filename).resolve()
+                        saved_jpg.write_bytes(jpeg_bytes)
+
+                    img_ocr_text: str | None = None
+                    if ocr is not None:
+                        img_ocr_text = _run_pil_ocr(
+                            ocr,
+                            rgb_pil,
+                            hint=f"{file_path.name}:page_{page_no}|{filename}",
+                        )
+                        if img_ocr_text:
+                            page_ocr_parts.append(img_ocr_text)
+
+                    if saved_jpg is not None:
+                        pdf_visual_images.append(
+                            PdfVisualImage(
+                                page_number=page_no,
+                                image_path=str(saved_jpg),
+                                ocr_text=img_ocr_text,
+                            )
+                        )
+
+            raw_text = (page.extract_text() or "").strip()
+            non_space_len = len("".join(raw_text.split()))
+            is_low_text_page = non_space_len < ocr_min_chars
+
+            # Gömülü görseli olmayan ama < 80 karakter metin içeren tam sayfa tarama/slayt yedeği
+            if is_low_text_page and page_visual_count == 0 and (
+                ocr is not None or vision_dir is not None
+            ):
+                rendered_pil = _get_rendered_page(page_no - 1)
+                if rendered_pil is not None:
+                    full_page_ocr: str | None = None
+                    if ocr is not None:
+                        full_page_ocr = _run_pil_ocr(
+                            ocr,
+                            rendered_pil,
+                            hint=f"{file_path.name}:page_{page_no}|page_{page_no}_img_1.jpg",
+                        )
+                        if full_page_ocr:
+                            page_ocr_parts.append(full_page_ocr)
+
+                    if vision_dir is not None:
+                        saved_page_jpg = _save_pdf_visual_jpeg(
+                            pil_image=rendered_pil,
+                            target_dir=vision_dir,
+                            filename=f"page_{page_no}_img_1.jpg",
+                            seen_hashes=seen_visual_hashes,
+                            min_dim=vision_min_image_dim,
+                            min_bytes=min_image_bytes,
+                        )
+                        if saved_page_jpg is not None:
+                            page_visual_count += 1
+                            pdf_visual_images.append(
+                                PdfVisualImage(
+                                    page_number=page_no,
+                                    image_path=str(saved_page_jpg),
+                                    ocr_text=full_page_ocr,
+                                )
+                            )
+
+            combined_text = raw_text
+            for ocr_part in page_ocr_parts:
+                if not combined_text:
+                    combined_text = ocr_part
+                else:
+                    norm_existing = " ".join(combined_text.lower().split())
+                    norm_part = " ".join(ocr_part.lower().split())
+                    if norm_part and norm_part not in norm_existing:
+                        combined_text = f"{combined_text}\n\n{ocr_part}"
+
+            if combined_text:
+                paragraphs = [
+                    p.strip() for p in combined_text.split("\n\n") if p.strip()
+                ]
+                for para in paragraphs:
+                    blocks.append(
+                        _UnitBlock(
+                            start_pos=page_no,
+                            end_pos=page_no,
+                            text=para,
+                            word_count=_word_count(para),
+                            is_heading=False,
                         )
                     )
-                    page_images_count += 1
-
-        raw_text = (page.extract_text() or "").strip()
-        if raw_text:
-            paragraphs = [p.strip() for p in raw_text.split("\n\n") if p.strip()]
-            for para in paragraphs:
+            elif page_images_count > 0:
+                placeholder = f"[Sayfa {page_no}: {page_images_count} gömülü görsel]"
                 blocks.append(
                     _UnitBlock(
                         start_pos=page_no,
                         end_pos=page_no,
-                        text=para,
-                        word_count=_word_count(para),
+                        text=placeholder,
+                        word_count=_word_count(placeholder),
                         is_heading=False,
                     )
                 )
-        elif page_images_count > 0:
-            placeholder = f"[Sayfa {page_no}: {page_images_count} gömülü görsel]"
-            blocks.append(
-                _UnitBlock(
-                    start_pos=page_no,
-                    end_pos=page_no,
-                    text=placeholder,
-                    word_count=_word_count(placeholder),
-                    is_heading=False,
-                )
-            )
+    finally:
+        if pdfium_doc is not None:
+            try:
+                pdfium_doc.close()
+            except Exception:
+                pass
 
     chunks = _chunk_units(
         blocks,
@@ -377,7 +654,11 @@ def extract_pdf(
         overlap_words=overlap_words,
         max_pos_span=max_pages_per_chunk,
     )
-    return DocumentExtraction(chunks=chunks, images=images)
+    return DocumentExtraction(
+        chunks=chunks,
+        images=images,
+        pdf_visual_images=pdf_visual_images,
+    )
 
 
 def _extract_xml_image_rids(element: Any) -> list[str]:

@@ -16,15 +16,32 @@ dist/
 .ruff_cache/
 .coverage
 
-# Yerel indeks, veritabanı ve çıkarılan görsel önbelleği
+# Yerel indeks, veritabanı, ayarlar ve çıkarılan görsel önbelleği
 *.db
 *.db-wal
 *.db-shm
+.kasif/
 .kasif_images/
+pdf_images/
+chat_settings.json
+
+# Ortam değişkenleri ve gizli anahtarlar
+.env
+.env.*
 
 # Kullanıcıya özel yapılandırma (kasif.toml.example repoda kalır)
 kasif.toml
 
-# Yerel geliştirme/ajan çalışma notları
+# Tauri / Node masaüstü derleme çıktıları
+node_modules/
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+
+# Geçici dosyalar ve yerel geliştirme/ajan çalışma notları
+*.log
+*.tmp
+.serena/
 AGENT.md
 memory-bank/

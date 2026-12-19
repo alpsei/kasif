@@ -36,3 +36,11 @@ overlap_words = 40
 # ara() için varsayılan sonuç sayısı ve her sonuçtaki en fazla özet karakteri
 default_k = 5
 max_snippet_chars = 400
+
+[vision]
+# Gözcü-Bilge v2 görsel arama adaptörü (768-dim DualResidualMLP) ve SigLIP görsel omurgası
+adapter = "alpsei/gozcu-bilge-v2"
+vision_backbone = "google/siglip-so400m-patch14-384"
+device = "auto"
+dtype = "auto"
+batch_size = 8
