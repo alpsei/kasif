@@ -7,11 +7,12 @@ import json
 import re
 import threading
 from typing import Any, Iterator
-import urllib.error
 from urllib.parse import urlparse
-import urllib.request
+
+import httpx
 
 from kasif.providers.base import (
+    REASONING_ONLY_FALLBACK_PREFIX,
     BaseProvider,
     ProviderError,
     ProviderInfo,
@@ -19,14 +20,17 @@ from kasif.providers.base import (
     TokenUsage,
     build_rag_context,
     build_system_prompt,
+    filter_conversation_history,
 )
 
 DEFAULT_OPENAI_BASE_URL = "http://localhost:11434/v1"
 DEFAULT_OPENAI_MODEL = "llama3.2"
 DEFAULT_OPENAI_TIMEOUT = 300.0
+DEFAULT_LOCAL_MIN_MAX_TOKENS = 2048
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
 _UNCLOSED_THINK_RE = re.compile(r"<think>.*$", re.IGNORECASE | re.DOTALL)
+_LOCAL_PROXY_BYPASS_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "0.0.0.0", "::1"})
 
 
@@ -42,14 +46,92 @@ class OpenAICompatConfig:
     max_tokens: int | None = None
 
 
+def _normalize_base_url(base_url: str) -> str:
+    cleaned = base_url.strip().rstrip("/")
+    if not cleaned:
+        return DEFAULT_OPENAI_BASE_URL
+    return cleaned
+
+
+def _extract_host_and_port(base_url: str) -> tuple[str, int | None]:
+    normalized = _normalize_base_url(base_url)
+    candidate = normalized if "://" in normalized else f"http://{normalized}"
+    parsed = urlparse(candidate)
+    host = (parsed.hostname or "").strip().lower()
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    return host, port
+
+
+def _is_local_base_url(base_url: str) -> bool:
+    """Hedef base_url yerel loopback (localhost, 127.0.0.1, ::1) ise True döner."""
+    host, _ = _extract_host_and_port(base_url)
+    return host in _LOCAL_PROXY_BYPASS_HOSTS
+
+
+def _should_trust_env(base_url: str) -> bool:
+    """Yerel adreslerde sistem proxy'sini atlar (trust_env=False), uzak adreslerde korur."""
+    return not _is_local_base_url(base_url)
+
+
 def _is_local_or_ollama_url(base_url: str) -> bool:
-    parsed = urlparse(_normalize_base_url(base_url))
-    host = (parsed.hostname or "").lower()
+    host, port = _extract_host_and_port(base_url)
     if host in _LOCAL_HOSTS or host.endswith(".local") or "ollama" in host:
         return True
-    if parsed.port == 11434:
+    if port == 11434:
         return True
     return False
+
+
+def _resolve_effective_max_tokens(base_url: str, configured: int | None) -> int | None:
+    """Yerel model isteklerinde max_tokens değerinin en az 2048 olmasını garanti eder."""
+    positive_configured = (
+        int(configured) if configured is not None and int(configured) > 0 else None
+    )
+    if _is_local_or_ollama_url(base_url):
+        if positive_configured is None:
+            return DEFAULT_LOCAL_MIN_MAX_TOKENS
+        return max(DEFAULT_LOCAL_MIN_MAX_TOKENS, positive_configured)
+    return positive_configured
+
+
+def _build_thinking_fallback_payloads(
+    body: dict[str, Any],
+    error_detail: str,
+) -> list[dict[str, Any]]:
+    """400/422 hatasında sunucunun desteklemediği düşünme alanlarını çıkararak yedek gövdeler üretir."""
+    has_think = "think" in body
+    has_effort = "reasoning_effort" in body
+    if not has_think and not has_effort:
+        return []
+
+    detail_lower = error_detail.lower()
+    mentions_think = "think" in detail_lower
+    mentions_effort = "reasoning_effort" in detail_lower or "reasoning" in detail_lower
+
+    drop_sequences: list[tuple[str, ...]]
+    if has_think and has_effort:
+        if mentions_think and not mentions_effort:
+            drop_sequences = [("think",), ("think", "reasoning_effort")]
+        elif mentions_effort and not mentions_think:
+            drop_sequences = [("reasoning_effort",), ("think", "reasoning_effort")]
+        else:
+            drop_sequences = [
+                ("think",),
+                ("reasoning_effort",),
+                ("think", "reasoning_effort"),
+            ]
+    elif has_think:
+        drop_sequences = [("think",)]
+    else:
+        drop_sequences = [("reasoning_effort",)]
+
+    return [
+        {k: v for k, v in body.items() if k not in drop_keys}
+        for drop_keys in drop_sequences
+    ]
 
 
 def _strip_think_blocks(text: str) -> tuple[str, str]:
@@ -75,9 +157,8 @@ def _format_reasoning_only_fallback(reasoning_text: str) -> str:
     if len(cleaned) > 1200:
         cleaned = cleaned[:1197].rstrip() + "..."
     return (
-        "> **Not:** Yerel model nihai yanıt içeriği üretmeden yalnızca düşünme (`reasoning`) "
-        "çıktısı döndürdü. Ayarlar'dan **Yerel Model Düşünme Modu**'nu kapalı tutup soruyu "
-        "yeniden deneyebilir veya RAG parça sayısını azaltabilirsiniz.\n\n"
+        f"{REASONING_ONLY_FALLBACK_PREFIX} Ayarlar'dan **Yerel Model Düşünme Modu**'nu "
+        "kapalı tutup soruyu yeniden deneyebilir veya RAG parça sayısını azaltabilirsiniz.\n\n"
         f"{cleaned}"
     )
 
@@ -172,13 +253,6 @@ class _ThinkTagStreamFilter:
         return 0
 
 
-def _normalize_base_url(base_url: str) -> str:
-    cleaned = base_url.strip().rstrip("/")
-    if not cleaned:
-        return DEFAULT_OPENAI_BASE_URL
-    return cleaned
-
-
 def fetch_openai_models(
     base_url: str,
     api_key: str = "",
@@ -186,28 +260,32 @@ def fetch_openai_models(
     timeout: float = 8.0,
 ) -> list[str]:
     """OpenAI uyumlu `/models` uç noktasından kullanılabilir model listesini çeker."""
-    url = f"{_normalize_base_url(base_url)}/models"
+    normalized_base = _normalize_base_url(base_url)
+    url = f"{normalized_base}/models"
     headers = {"Accept": "application/json"}
     if api_key.strip():
         headers["Authorization"] = f"Bearer {api_key.strip()}"
 
-    req = urllib.request.Request(url, headers=headers, method="GET")
+    trust_env = _should_trust_env(normalized_base)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as exc:
-        raise ProviderError(f"Model listesi alınamadı (HTTP {exc.code}): {exc.reason}") from exc
-    except urllib.error.URLError as exc:
+        with httpx.Client(timeout=timeout, trust_env=trust_env) as client:
+            resp = client.get(url, headers=headers)
+    except httpx.RequestError as exc:
         raise ProviderError(
-            f"Sunucuya bağlanılamadı ({url}): {exc.reason}. "
+            f"Sunucuya bağlanılamadı ({url}): {exc}. "
             "Ollama veya LM Studio'nun çalıştığından emin olun."
         ) from exc
     except OSError as exc:
         raise ProviderError(f"Bağlantı hatası ({url}): {exc}") from exc
 
+    if resp.status_code >= 400:
+        raise ProviderError(
+            f"Model listesi alınamadı (HTTP {resp.status_code}): {resp.reason_phrase}"
+        )
+
     try:
-        payload = json.loads(raw)
-    except json.JSONDecodeError as exc:
+        payload = resp.json()
+    except ValueError as exc:
         raise ProviderError("Sunucudan geçerli JSON model listesi alınamadı.") from exc
 
     items = payload.get("data") if isinstance(payload, dict) else None
@@ -262,7 +340,7 @@ class OpenAICompatProvider(BaseProvider):
             )
 
         messages: list[dict[str, str]] = [{"role": "system", "content": system_text}]
-        for msg in request.messages:
+        for msg in filter_conversation_history(request.messages):
             if msg.role == "system":
                 continue
             messages.append({"role": msg.role, "content": msg.content})
@@ -279,67 +357,81 @@ class OpenAICompatProvider(BaseProvider):
 
     def _open_completion_response(
         self,
+        client: httpx.Client,
         url: str,
         body: dict[str, Any],
         headers: dict[str, str],
         *,
         base_url: str,
         model: str,
-    ) -> Any:
-        def _send(payload: dict[str, Any]) -> Any:
-            http_req = urllib.request.Request(
-                url,
-                data=json.dumps(payload).encode("utf-8"),
-                headers=headers,
-                method="POST",
-            )
-            return urllib.request.urlopen(http_req, timeout=self.config.timeout)
+    ) -> httpx.Response:
+        def _send(payload: dict[str, Any]) -> httpx.Response:
+            http_req = client.build_request("POST", url, json=payload, headers=headers)
+            return client.send(http_req, stream=True)
 
-        try:
-            return _send(body)
-        except urllib.error.HTTPError as exc:
+        def _read_error_and_close(resp: httpx.Response) -> tuple[int, str, str]:
+            status = resp.status_code
+            reason = resp.reason_phrase
             detail = ""
             try:
-                detail = exc.read().decode("utf-8", errors="replace").strip()
+                detail = resp.read().decode("utf-8", errors="replace").strip()
             except Exception:
                 pass
-            # Bazı üçüncü parti OpenAI uyumlu sunucular `think` alanını 400 ile reddederse bir kez temiz dene
-            if exc.code == 400 and "think" in body:
-                retry_body = {k: v for k, v in body.items() if k != "think"}
+            finally:
                 try:
-                    return _send(retry_body)
-                except urllib.error.HTTPError as retry_exc:
-                    exc = retry_exc
-                    try:
-                        detail = exc.read().decode("utf-8", errors="replace").strip()
-                    except Exception:
-                        pass
-                except urllib.error.URLError as retry_exc:
-                    raise ProviderError(
-                        f"API sunucusuna ulaşılamadı ({base_url}): {retry_exc.reason}. "
-                        "Ollama, LM Studio veya uzak sunucunun açık olduğunu doğrulayın."
-                    ) from retry_exc
-                except OSError as retry_exc:
-                    raise ProviderError(f"Bağlantı hatası ({base_url}): {retry_exc}") from retry_exc
+                    resp.close()
+                except Exception:
+                    pass
+            return status, reason, detail
 
-            if exc.code in (401, 403):
-                raise ProviderError(
-                    f"Yetkilendirme hatası (HTTP {exc.code}). Ayarlardaki API anahtarını kontrol edin."
-                ) from exc
-            if exc.code == 404:
-                raise ProviderError(
-                    f"Model veya uç nokta bulunamadı (HTTP 404, model: '{model}'). {detail}"
-                ) from exc
+        try:
+            resp = _send(body)
+        except httpx.RequestError as exc:
             raise ProviderError(
-                f"API isteği başarısız oldu (HTTP {exc.code}): {detail or exc.reason}"
-            ) from exc
-        except urllib.error.URLError as exc:
-            raise ProviderError(
-                f"API sunucusuna ulaşılamadı ({base_url}): {exc.reason}. "
+                f"API sunucusuna ulaşılamadı ({base_url}): {exc}. "
                 "Ollama, LM Studio veya uzak sunucunun açık olduğunu doğrulayın."
             ) from exc
         except OSError as exc:
             raise ProviderError(f"Bağlantı hatası ({base_url}): {exc}") from exc
+
+        if resp.status_code < 400:
+            return resp
+
+        status_code, reason, detail = _read_error_and_close(resp)
+
+        # Sunucu `think` veya `reasoning_effort` alanını 400/422 ile reddederse güvenli fallback dene
+        if status_code in (400, 422):
+            for retry_body in _build_thinking_fallback_payloads(body, detail):
+                try:
+                    retry_resp = _send(retry_body)
+                except httpx.RequestError as retry_exc:
+                    raise ProviderError(
+                        f"API sunucusuna ulaşılamadı ({base_url}): {retry_exc}. "
+                        "Ollama, LM Studio veya uzak sunucunun açık olduğunu doğrulayın."
+                    ) from retry_exc
+                except OSError as retry_exc:
+                    raise ProviderError(
+                        f"Bağlantı hatası ({base_url}): {retry_exc}"
+                    ) from retry_exc
+
+                if retry_resp.status_code < 400:
+                    return retry_resp
+
+                status_code, reason, detail = _read_error_and_close(retry_resp)
+                if status_code not in (400, 422):
+                    break
+
+        if status_code in (401, 403):
+            raise ProviderError(
+                f"Yetkilendirme hatası (HTTP {status_code}). Ayarlardaki API anahtarını kontrol edin."
+            )
+        if status_code == 404:
+            raise ProviderError(
+                f"Model veya uç nokta bulunamadı (HTTP 404, model: '{model}'). {detail}"
+            )
+        raise ProviderError(
+            f"API isteği başarısız oldu (HTTP {status_code}): {detail or reason}"
+        )
 
     def stream(
         self,
@@ -366,10 +458,16 @@ class OpenAICompatProvider(BaseProvider):
             "stream": True,
             "stream_options": {"include_usage": True},
         }
-        if self.config.max_tokens is not None and self.config.max_tokens > 0:
-            body["max_tokens"] = int(self.config.max_tokens)
+        effective_max_tokens = _resolve_effective_max_tokens(
+            base_url, self.config.max_tokens
+        )
+        if effective_max_tokens is not None:
+            body["max_tokens"] = effective_max_tokens
+
         if _is_local_or_ollama_url(base_url):
             body["think"] = thinking_enabled
+            if not thinking_enabled:
+                body["reasoning_effort"] = "none"
 
         headers = {
             "Content-Type": "application/json",
@@ -378,32 +476,43 @@ class OpenAICompatProvider(BaseProvider):
         if self.config.api_key.strip():
             headers["Authorization"] = f"Bearer {self.config.api_key.strip()}"
 
-        response = self._open_completion_response(
-            url,
-            body,
-            headers,
-            base_url=base_url,
-            model=model,
+        client = httpx.Client(
+            timeout=self.config.timeout,
+            trust_env=_should_trust_env(base_url),
         )
-
+        response: httpx.Response | None = None
         done_event = threading.Event()
 
-        def _watch_cancel() -> None:
-            if cancel_event is None:
-                return
-            while not done_event.is_set():
-                if cancel_event.wait(0.08):
-                    try:
-                        response.close()
-                    except Exception:
-                        pass
-                    return
-
-        if cancel_event is not None:
-            threading.Thread(target=_watch_cancel, daemon=True).start()
-
-        content_type = (response.headers.get("Content-Type") or "").lower()
         try:
+            response = self._open_completion_response(
+                client,
+                url,
+                body,
+                headers,
+                base_url=base_url,
+                model=model,
+            )
+
+            def _watch_cancel() -> None:
+                if cancel_event is None:
+                    return
+                while not done_event.is_set():
+                    if cancel_event.wait(0.08):
+                        try:
+                            if response is not None:
+                                response.close()
+                        except Exception:
+                            pass
+                        try:
+                            client.close()
+                        except Exception:
+                            pass
+                        return
+
+            if cancel_event is not None:
+                threading.Thread(target=_watch_cancel, daemon=True).start()
+
+            content_type = (response.headers.get("Content-Type") or "").lower()
             # Sunucu akış yerine düz JSON döndürdüyse doğrudan oku
             if "application/json" in content_type and "event-stream" not in content_type:
                 raw_json = response.read().decode("utf-8", errors="replace")
@@ -427,10 +536,10 @@ class OpenAICompatProvider(BaseProvider):
             emitted_any = False
             reasoning_parts: list[str] = []
 
-            for raw_bytes in response:
+            for raw_line in response.iter_lines():
                 if cancel_event is not None and cancel_event.is_set():
                     break
-                line = raw_bytes.decode("utf-8", errors="replace").strip()
+                line = raw_line.strip()
                 if not line or line.startswith(":"):
                     continue
                 if line.startswith("data:"):
@@ -468,14 +577,19 @@ class OpenAICompatProvider(BaseProvider):
                 combined_reasoning = "".join(reasoning_parts).strip()
                 if combined_reasoning:
                     yield _format_reasoning_only_fallback(combined_reasoning)
-        except OSError:
+        except (httpx.HTTPError, OSError):
             if cancel_event is not None and cancel_event.is_set():
                 return
             raise
         finally:
             done_event.set()
+            if response is not None:
+                try:
+                    response.close()
+                except Exception:
+                    pass
             try:
-                response.close()
+                client.close()
             except Exception:
                 pass
 

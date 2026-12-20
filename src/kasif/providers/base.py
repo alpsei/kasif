@@ -5,6 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 import threading
 from typing import Any, Iterator, Literal, Sequence
 
@@ -185,6 +186,33 @@ class ProviderInfo:
 
 STRICT_RAG_NOT_FOUND_MESSAGE = "Bu bilgi indekslenmiş belgelerinizde bulunamadı."
 
+REASONING_ONLY_FALLBACK_PREFIX = (
+    "> **Not:** Yerel model nihai yanıt içeriği üretmeden yalnızca düşünme (`reasoning`) "
+    "çıktısı döndürdü."
+)
+_REASONING_ONLY_FALLBACK_RE = re.compile(
+    r"^\s*>?\s*(?:\*\*|\*)?Not:(?:\*\*|\*)?\s*"
+    r"Yerel model nihai yanıt içeriği üretmeden yalnızca düşünme\s*"
+    r"\(`?reasoning`?\)\s*çıktısı döndürdü",
+    re.IGNORECASE,
+)
+
+
+def is_reasoning_only_fallback(content: str) -> bool:
+    """Asistan yanıtı yalnızca düşünme (reasoning-only) uyarı notu mu kontrol eder."""
+    if not content:
+        return False
+    return bool(_REASONING_ONLY_FALLBACK_RE.match(content))
+
+
+def filter_conversation_history(messages: Sequence[ChatMessage]) -> list[ChatMessage]:
+    """Sonraki turlara gönderilmemesi gereken reasoning-only uyarı mesajlarını geçmişten süzer."""
+    return [
+        msg
+        for msg in messages
+        if not (msg.role == "assistant" and is_reasoning_only_fallback(msg.content))
+    ]
+
 
 @dataclass
 class ProviderRequest:
@@ -271,7 +299,9 @@ def format_conversation_prompt(
         rag_block = build_rag_context(request.sources)
         sections.append(f"Yerel arşivden getirilen ilgili belge parçaları:\n\n{rag_block}")
 
-    non_system = [m for m in request.messages if m.role != "system"]
+    non_system = [
+        m for m in filter_conversation_history(request.messages) if m.role != "system"
+    ]
     if len(non_system) > 1:
         history = non_system[:-1][-max_history_messages:]
         history_lines: list[str] = []

@@ -8,6 +8,7 @@ from pathlib import Path
 import threading
 from typing import Any
 
+import httpx
 import pytest
 
 from kasif.chat_store import (
@@ -28,13 +29,19 @@ from kasif.providers.base import (
     SourceReference,
     TokenUsage,
     build_system_prompt,
+    filter_conversation_history,
     format_conversation_prompt,
+    is_reasoning_only_fallback,
     select_rag_sources,
 )
 from kasif.providers.cli import AgyCLIProvider, ClaudeCLIProvider, CodexCLIProvider
 from kasif.providers.openai_compat import (
+    DEFAULT_LOCAL_MIN_MAX_TOKENS,
     OpenAICompatConfig,
     OpenAICompatProvider,
+    _format_reasoning_only_fallback,
+    _is_local_base_url,
+    _should_trust_env,
     fetch_openai_models,
 )
 from kasif.providers.registry import ProviderRegistry
@@ -594,6 +601,24 @@ def test_openai_compat_thinking_mode_think_stripping_and_reasoning_fallback() ->
                 self.wfile.write(b'{"error": {"message": "unknown field think"}}')
                 return
 
+            if scenario["mode"] == "reject_reasoning_effort" and "reasoning_effort" in body:
+                self.send_response(422)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(
+                    b'{"error": {"message": "unsupported reasoning_effort value"}}'
+                )
+                return
+
+            if scenario["mode"] == "reject_both_thinking_params" and (
+                "think" in body or "reasoning_effort" in body
+            ):
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"error": {"message": "invalid parameter"}}')
+                return
+
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -641,7 +666,8 @@ def test_openai_compat_thinking_mode_think_stripping_and_reasoning_fallback() ->
             for i in range(1, 7)
         ]
 
-        # 1. Düşünme kapalı (varsayılan) + Qwen3.5: think=False, /no_think ekli, <think> temizlenir
+        # 1. Düşünme kapalı (varsayılan) + Qwen3.5:
+        # think=False, reasoning_effort="none", max_tokens>=2048, /no_think ekli, <think> temizlenir
         provider_off = OpenAICompatProvider(
             OpenAICompatConfig(
                 base_url=base_url,
@@ -656,7 +682,33 @@ def test_openai_compat_thinking_mode_think_stripping_and_reasoning_fallback() ->
         out1 = "".join(provider_off.stream(req1))
         assert out1 == "EXTI kesmesi 16 hattan oluşur."
         assert recorded_bodies[-1]["think"] is False
+        assert recorded_bodies[-1]["reasoning_effort"] == "none"
+        assert recorded_bodies[-1]["max_tokens"] >= DEFAULT_LOCAL_MIN_MAX_TOKENS
         assert "/no_think" in recorded_bodies[-1]["messages"][-1]["content"]
+
+        # 1b. Yerel modelde küçük max_tokens verilse bile en az 2048'e yükseltilir; büyükse korunur
+        scenario["mode"] = "plain"
+        provider_small_max = OpenAICompatProvider(
+            OpenAICompatConfig(
+                base_url=base_url,
+                model="qwen3.5:4b",
+                thinking_enabled=False,
+                max_tokens=512,
+            )
+        )
+        assert "".join(provider_small_max.stream(req1)) == "Başarılı yanıt."
+        assert recorded_bodies[-1]["max_tokens"] == 2048
+
+        provider_large_max = OpenAICompatProvider(
+            OpenAICompatConfig(
+                base_url=base_url,
+                model="qwen3.5:4b",
+                thinking_enabled=False,
+                max_tokens=4096,
+            )
+        )
+        assert "".join(provider_large_max.stream(req1)) == "Başarılı yanıt."
+        assert recorded_bodies[-1]["max_tokens"] == 4096
 
         # 2. content boş ama reasoning doluysa boş yanıt yerine anlamlı Türkçe yedek döner
         scenario["mode"] = "reasoning_only"
@@ -664,8 +716,9 @@ def test_openai_compat_thinking_mode_think_stripping_and_reasoning_fallback() ->
         assert out2.strip() != ""
         assert "reasoning" in out2.lower()
         assert "EXTI_PR" in out2
+        assert is_reasoning_only_fallback(out2) is True
 
-        # 3. Düşünme açıkken think=True gider ve /no_think eklenmez
+        # 3. Düşünme açıkken think=True gider, reasoning_effort="none" ve /no_think eklenmez
         scenario["mode"] = "plain"
         provider_on = OpenAICompatProvider(
             OpenAICompatConfig(
@@ -677,13 +730,167 @@ def test_openai_compat_thinking_mode_think_stripping_and_reasoning_fallback() ->
         out3 = "".join(provider_on.stream(req1))
         assert out3 == "Başarılı yanıt."
         assert recorded_bodies[-1]["think"] is True
+        assert "reasoning_effort" not in recorded_bodies[-1]
+        assert recorded_bodies[-1]["max_tokens"] >= 2048
         assert "/no_think" not in recorded_bodies[-1]["messages"][-1]["content"]
 
-        # 4. Sunucu `think` alanını 400 ile reddederse otomatik think'siz yeniden dener
+        # 4. Sunucu `think` alanını 400 ile reddederse `think`'i düşürüp `reasoning_effort` ile devam eder
         scenario["mode"] = "reject_think_once"
         out4 = "".join(provider_off.stream(req1))
         assert out4 == "Başarılı yanıt."
         assert "think" not in recorded_bodies[-1]
+        assert recorded_bodies[-1]["reasoning_effort"] == "none"
+
+        # 5. Sunucu `reasoning_effort` alanını 422 ile reddederse `think=False` ile devam eder
+        scenario["mode"] = "reject_reasoning_effort"
+        out5 = "".join(provider_off.stream(req1))
+        assert out5 == "Başarılı yanıt."
+        assert "reasoning_effort" not in recorded_bodies[-1]
+        assert recorded_bodies[-1]["think"] is False
+
+        # 6. Sunucu her iki düşünme parametresini de reddederse hatasız saf isteğe düşer
+        scenario["mode"] = "reject_both_thinking_params"
+        out6 = "".join(provider_off.stream(req1))
+        assert out6 == "Başarılı yanıt."
+        assert "think" not in recorded_bodies[-1]
+        assert "reasoning_effort" not in recorded_bodies[-1]
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_openai_compat_bypasses_system_proxy_for_local_urls_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Yerel loopback adreslerde trust_env=False, uzak sunucularda trust_env=True olmalı
+    assert _is_local_base_url("http://localhost:11434/v1") is True
+    assert _is_local_base_url("http://LOCALHOST:1234/v1") is True
+    assert _is_local_base_url("http://127.0.0.1:11434/v1") is True
+    assert _is_local_base_url("http://[::1]:11434/v1") is True
+    assert _should_trust_env("http://localhost:11434/v1") is False
+    assert _should_trust_env("http://127.0.0.1:11434/v1") is False
+    assert _should_trust_env("http://[::1]:11434/v1") is False
+
+    assert _is_local_base_url("https://api.openai.com/v1") is False
+    assert _is_local_base_url("http://192.168.1.50:11434/v1") is False
+    assert _should_trust_env("https://api.openai.com/v1") is True
+    assert _should_trust_env("http://192.168.1.50:11434/v1") is True
+
+    # Geçersiz/ulaşılamaz proxy ortam değişkenleri varken yerel /models ve /chat/completions çalışmalı
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:1")
+    monkeypatch.setenv("ALL_PROXY", "http://127.0.0.1:1")
+
+    seen_trust_env: list[bool] = []
+    real_client_cls = httpx.Client
+
+    class _SpyClient(real_client_cls):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            seen_trust_env.append(bool(kwargs.get("trust_env", True)))
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "Client", _SpyClient)
+
+    class _LocalProxyTestHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"data": [{"id": "qwen3.5:4b"}]}).encode("utf-8"))
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(
+                json.dumps(
+                    {"choices": [{"message": {"content": "Proxy atlandı."}}]}
+                ).encode("utf-8")
+            )
+
+    server = HTTPServer(("127.0.0.1", 0), _LocalProxyTestHandler)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    try:
+        base_url = f"http://127.0.0.1:{port}/v1"
+        models = fetch_openai_models(base_url)
+        assert models == ["qwen3.5:4b"]
+
+        provider = OpenAICompatProvider(
+            OpenAICompatConfig(base_url=base_url, model="qwen3.5:4b")
+        )
+        req = ProviderRequest(messages=[ChatMessage(role="user", content="Merhaba")])
+        assert "".join(provider.stream(req)) == "Proxy atlandı."
+        assert seen_trust_env == [False, False]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    # Uzak URL için trust_env=True geçildiğini doğrula (gerçek ağa çıkmadan mock taşıma ile)
+    remote_trust_env: list[bool] = []
+
+    class _RemoteMockClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            remote_trust_env.append(bool(kwargs.get("trust_env", True)))
+
+        def __enter__(self) -> _RemoteMockClient:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def get(self, url: str, headers: dict[str, str] | None = None) -> httpx.Response:
+            return httpx.Response(200, json={"data": [{"id": "gpt-4o-mini"}]})
+
+    monkeypatch.setattr(httpx, "Client", _RemoteMockClient)
+    assert fetch_openai_models("https://api.openai.com/v1", api_key="sk-test") == [
+        "gpt-4o-mini"
+    ]
+    assert remote_trust_env == [True]
+
+
+def test_reasoning_only_fallback_is_filtered_from_subsequent_history() -> None:
+    fallback_msg = _format_reasoning_only_fallback("Ham yarım kalan reasoning düşüncesi...")
+    assert is_reasoning_only_fallback(fallback_msg) is True
+    assert is_reasoning_only_fallback("Normal asistan yanıtı.") is False
+
+    raw_history = [
+        ChatMessage(role="user", content="İlk soru"),
+        ChatMessage(role="assistant", content="İlk doğru yanıt."),
+        ChatMessage(role="user", content="İkinci soru"),
+        ChatMessage(role="assistant", content=fallback_msg),
+        ChatMessage(role="user", content="Üçüncü soru"),
+    ]
+    filtered = filter_conversation_history(raw_history)
+    assert [m.content for m in filtered] == [
+        "İlk soru",
+        "İlk doğru yanıt.",
+        "İkinci soru",
+        "Üçüncü soru",
+    ]
+
+    # OpenAI uyumlu API mesaj inşasında reasoning-only uyarı notu ve ham reasoning gitmemeli
+    provider = OpenAICompatProvider(
+        OpenAICompatConfig(model="qwen3.5:4b", thinking_enabled=False)
+    )
+    api_messages = provider._build_api_messages(
+        ProviderRequest(messages=raw_history),
+        model="qwen3.5:4b",
+        thinking_enabled=False,
+    )
+    joined_api = "\n".join(m["content"] for m in api_messages)
+    assert "İlk doğru yanıt." in joined_api
+    assert "Ham yarım kalan reasoning" not in joined_api
+    assert "yalnızca düşünme" not in joined_api
+
+    # CLI prompt biçimlendiricisi de aynı şekilde filtrelemeli
+    cli_prompt = format_conversation_prompt(ProviderRequest(messages=raw_history))
+    assert "İlk doğru yanıt." in cli_prompt
+    assert "Ham yarım kalan reasoning" not in cli_prompt
+    assert "yalnızca düşünme" not in cli_prompt

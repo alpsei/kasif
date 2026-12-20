@@ -65,6 +65,7 @@ from kasif.providers.base import (
     ProviderRequest,
     SourceReference,
     TokenUsage,
+    filter_conversation_history,
     select_rag_sources,
 )
 from kasif.providers.openai_compat import fetch_openai_models
@@ -993,11 +994,13 @@ def create_api_app(
             )
 
         user_msg = runtime.chat_store.add_message(chat_id, "user", user_text)
-        history = [
-            ChatMessage(role=m.role, content=m.content)  # type: ignore[arg-type]
-            for m in existing_messages
-            if m.role in ("user", "assistant")
-        ]
+        history = filter_conversation_history(
+            [
+                ChatMessage(role=m.role, content=m.content)  # type: ignore[arg-type]
+                for m in existing_messages
+                if m.role in ("user", "assistant")
+            ]
+        )
         history.append(ChatMessage(role="user", content=user_text))
 
         cancel_event = runtime.register_cancel(chat_id)

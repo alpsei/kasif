@@ -91,6 +91,7 @@ def test_api_health_providers_settings_sources_and_reindex_sse(tmp_path: Path) -
         health = client.get("/api/health")
         assert health.status_code == 200
         assert health.json()["status"] == "ok"
+        assert health.json()["version"] == "0.2.1"
 
         provs = client.get("/api/providers").json()
         by_id = {p["id"]: p for p in provs["providers"]}
@@ -236,3 +237,75 @@ def test_api_chats_streaming_tokens_strict_rag_and_open_file(
         # Sohbeti sil
         assert client.delete(f"/api/chats/{chat_id}").status_code == 200
         assert client.get(f"/api/chats/{chat_id}").status_code == 404
+
+
+def test_api_excludes_reasoning_only_fallback_from_next_turn_history(
+    tmp_path: Path,
+) -> None:
+    from kasif.providers.openai_compat import _format_reasoning_only_fallback
+
+    cfg = tmp_path / "kasif.toml"
+    db = tmp_path / "index.db"
+    cfg.write_text(
+        f'[index]\nfolders = []\ndb = "{db.as_posix()}"\n',
+        encoding="utf-8",
+    )
+
+    fallback_text = _format_reasoning_only_fallback("Yarım kalan ham reasoning metni")
+    responses = [[fallback_text], ["Temiz ikinci yanıt."]]
+
+    class _TurnProvider(BaseProvider):
+        def __init__(self) -> None:
+            self.calls: list[ProviderRequest] = []
+
+        def info(self) -> ProviderInfo:
+            return ProviderInfo(
+                id="openai_compat",
+                label="Yerel / OpenAI API",
+                kind="api",
+                available=True,
+                default_model="qwen3.5:4b",
+                models=("qwen3.5:4b",),
+            )
+
+        def stream(self, request: ProviderRequest, *, cancel_event=None):
+            self.calls.append(request)
+            idx = len(self.calls) - 1
+            for piece in responses[idx]:
+                yield piece
+
+    turn_provider = _TurnProvider()
+    registry = ProviderRegistry(which_fn=lambda _: None)
+    registry._providers["openai_compat"] = turn_provider
+
+    app = create_api_app(cfg, registry=registry, embedder=FakeEmbedder(dim=128))
+    with TestClient(app) as client:
+        chat = client.post("/api/chats", json={"provider_id": "openai_compat"}).json()
+        chat_id = chat["id"]
+
+        # 1. Tur: reasoning-only fallback ekrana/DB'ye yazılır
+        resp1 = client.post(
+            f"/api/chats/{chat_id}/messages",
+            json={"content": "İlk soru", "provider_id": "openai_compat"},
+        )
+        assert resp1.status_code == 200
+        done1 = next(p for n, p in _parse_sse(resp1.text) if n == "done")
+        assert "Yarım kalan ham reasoning metni" in done1["content"]
+
+        # 2. Tur: modele giden geçmişte reasoning-only uyarı notu ve ham reasoning olmamalı
+        resp2 = client.post(
+            f"/api/chats/{chat_id}/messages",
+            json={"content": "İkinci soru", "provider_id": "openai_compat"},
+        )
+        assert resp2.status_code == 200
+        done2 = next(p for n, p in _parse_sse(resp2.text) if n == "done")
+        assert done2["content"] == "Temiz ikinci yanıt."
+
+        assert len(turn_provider.calls) == 2
+        second_turn_messages = turn_provider.calls[1].messages
+        assert all(
+            "Yarım kalan ham reasoning metni" not in m.content
+            and "yalnızca düşünme" not in m.content
+            for m in second_turn_messages
+        )
+        assert [m.content for m in second_turn_messages] == ["İlk soru", "İkinci soru"]

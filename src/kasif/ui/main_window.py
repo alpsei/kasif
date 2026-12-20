@@ -40,6 +40,7 @@ from kasif.providers.base import (
     ChatMessage,
     MessageTokenMetrics,
     SourceReference,
+    filter_conversation_history,
 )
 from kasif.providers.registry import ProviderRegistry
 from kasif.store import IndexStore
@@ -875,7 +876,7 @@ class KasifMainWindow(QMainWindow):
 
         use_rag = True if info.kind == "api" else self._rag_toggle_btn.isChecked()
         compare_on = self._compare_toggle.isChecked()
-        messages_snapshot = list(self._active_messages)
+        messages_snapshot = filter_conversation_history(self._active_messages)
         self._set_generating(True, "Hazırlanıyor…")
 
         self._chat_worker = ChatWorker(

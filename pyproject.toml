@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kasif"
-version = "0.2.0"
+version = "0.2.1"
 description = "Türkçe belgeler ve kod tabanları için yerel anlamsal arama MCP sunucusu"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -24,6 +24,7 @@ classifiers = [
 dependencies = [
     "numpy",
     "mcp",
+    "httpx",
     'tomli; python_version < "3.11"',
 ]
 
