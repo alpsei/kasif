@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kâşif — Yerel Türkçe Belge Arama, Katı RAG ve Görsel Arama</title>
+    <meta
+      name="description"
+      content="Kâşif v0.2.1: Türkçe belgeler, PDF'ler ve görseller için tamamen yerel çalışan Katı RAG, %93'e varan token tasarrufu ve Gözcü-Bilge görsel arama masaüstü uygulaması."
+    />
+    <meta property="og:title" content="Kâşif — Yerel Belge Arama, Katı RAG ve Görsel Arama" />
+    <meta
+      property="og:description"
+      content="Verileriniz cihazdan çıkmaz. Katı RAG ile %93'e varan token tasarrufu, Gözcü-Bilge ile Türkçe görsel arama, Ollama ve CLI desteği."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="./assets/chat-rag.png" />
+    <link rel="icon" type="image/svg+xml" href="./assets/kasif_icon.svg" />
+    <link rel="icon" type="image/png" href="./assets/kasif_icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#icerik">İçeriğe geç</a>
+
+    <!-- Üst Gezinme Çubuğu -->
+    <header class="site-header" id="ust">
+      <div class="container header-inner">
+        <a class="brand" href="#ust" aria-label="Kâşif ana sayfa">
+          <img
+            src="./assets/kasif_icon.svg"
+            alt="Kâşif logosu"
+            width="34"
+            height="34"
+            class="brand-logo"
+          />
+          <span class="brand-name">Kâşif</span>
+          <span class="version-pill">v0.2.1</span>
+        </a>
+
+        <nav class="main-nav" aria-label="Ana menü">
+          <a href="#ozellikler">Özellikler</a>
+          <a href="#tasarruf">Token Tasarrufu</a>
+          <a href="#nasil-calisir">Nasıl Çalışır</a>
+          <a href="#indir">İndir</a>
+        </nav>
+
+        <div class="header-actions">
+          <a
+            class="btn btn-outline btn-sm"
+            href="https://github.com/alpsei/kasif"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49 0-.24-.01-.88-.01-1.72-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.35 1.12 2.92.86.09-.66.35-1.12.63-1.38-2.22-.26-4.55-1.14-4.55-5.07 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.96c.85 0 1.7.12 2.5.35 1.9-1.33 2.74-1.05 2.74-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.22 10.22 0 0 0 22 12.23C22 6.58 17.52 2 12 2Z"
+              />
+            </svg>
+            <span>GitHub</span>
+          </a>
+
+          <button
+            class="menu-toggle"
+            type="button"
+            aria-label="Menüyü aç"
+            aria-expanded="false"
+            aria-controls="mobil-menu"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                d="M4 7h16M4 12h16M4 17h16"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="mobile-nav" id="mobil-menu" hidden>
+        <div class="container mobile-nav-inner">
+          <a href="#ozellikler">Özellikler</a>
+          <a href="#tasarruf">Token Tasarrufu</a>
+          <a href="#nasil-calisir">Nasıl Çalışır</a>
+          <a href="#indir">İndir</a>
+          <a
+            href="https://github.com/alpsei/kasif"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub Deposu
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="icerik">
+      <!-- Hero Bölümü -->
+      <section class="hero">
+        <div class="container">
+          <div class="hero-grid">
+            <div class="hero-copy">
+              <h1>Belgelerinizi ve görsellerinizi yerelde arayın, yalnızca ilgili parçayla yanıt alın.</h1>
+              <p class="hero-lead">
+                Kâşif; Türkçe belgelerde <strong>Katı RAG</strong> ile %93'e varan token tasarrufu,
+                <strong>Gözcü-Bilge</strong> ile doğal dilde görsel arama ve yerel model desteğini
+                hızlı bir masaüstü uygulamada birleştirir.
+              </p>
+
+              <div class="hero-actions">
+                <a
+                  class="btn btn-primary btn-lg"
+                  href="https://github.com/alpsei/kasif/releases/tag/v0.2.1"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-release-asset="exe"
+                >
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"
+                    />
+                  </svg>
+                  <span>Windows için İndir (.exe)</span>
+                </a>
+
+                <a
+                  class="btn btn-secondary btn-lg"
+                  href="https://github.com/alpsei/kasif"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>GitHub'da İncele</span>
+                </a>
+              </div>
+
+              <div class="hero-submeta">
+                <span>Sürüm v0.2.1 (Windows x64)</span>
+                <span class="sep" aria-hidden="true">/</span>
+                <a
+                  href="https://github.com/alpsei/kasif/releases/tag/v0.2.1"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-release-asset="msi"
+                >
+                  MSI kurulum paketi indir
+                </a>
+                <span class="sep" aria-hidden="true">/</span>
+                <a
+                  href="https://github.com/alpsei/kasif/releases/tag/v0.2.1"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Tüm sürüm dosyaları
+                </a>
+              </div>
+            </div>
+
+            <aside class="hero-specs" aria-label="Teknik özet">
+              <dl class="spec-list">
+                <div class="spec-row">
+                  <dt>Güncel sürüm</dt>
+                  <dd class="mono">v0.2.1</dd>
+                </div>
+                <div class="spec-row">
+                  <dt>Çalışma biçimi</dt>
+                  <dd>Yerel SQLite + BİLGE (çevrimdışı uyumlu)</dd>
+                </div>
+                <div class="spec-row">
+                  <dt>Belge &amp; Görsel</dt>
+                  <dd>PDF, DOCX, XLSX, PPTX, MD, Kod, PNG/JPG</dd>
+                </div>
+                <div class="spec-row">
+                  <dt>Sağlayıcılar</dt>
+                  <dd>Ollama, OpenAI API, Claude, Agy, Codex CLI</dd>
+                </div>
+                <div class="spec-row">
+                  <dt>Lisans</dt>
+                  <dd>MIT (Açık Kaynak)</dd>
+                </div>
+              </dl>
+            </aside>
+          </div>
+
+          <!-- Ana Uygulama Ekran Görüntüsü Vitrini -->
+          <div class="showcase">
+            <div class="showcase-toolbar">
+              <div class="window-dots" aria-hidden="true">
+                <span></span>
+                <span></span>
+                <span></span>
+              </div>
+
+              <div class="showcase-tabs" role="tablist" aria-label="Uygulama ekran görüntüleri">
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-chat"
+                  aria-selected="true"
+                  aria-controls="panel-showcase"
+                  data-screen="chat"
+                  class="tab-btn is-active"
+                >
+                  Katı RAG Sohbet
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-vision"
+                  aria-selected="false"
+                  aria-controls="panel-showcase"
+                  data-screen="vision"
+                  class="tab-btn"
+                >
+                  Görsel Arama
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-models"
+                  aria-selected="false"
+                  aria-controls="panel-showcase"
+                  data-screen="models"
+                  class="tab-btn"
+                >
+                  Model Kurulumu
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-settings"
+                  aria-selected="false"
+                  aria-controls="panel-showcase"
+                  data-screen="settings"
+                  class="tab-btn"
+                >
+                  Ayarlar
+                </button>
+              </div>
+
+              <button
+                type="button"
+                class="zoom-btn"
+                id="zoom-trigger"
+                aria-label="Ekran görüntüsünü büyüt"
+              >
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
+                  />
+                </svg>
+                <span>Büyüt</span>
+              </button>
+            </div>
+
+            <div
+              class="showcase-stage"
+              id="panel-showcase"
+              role="tabpanel"
+              aria-labelledby="tab-chat"
+            >
+              <img
+                id="showcase-image"
+                src="./assets/chat-rag.png"
+                alt="Kâşif masaüstü uygulaması: Katı RAG aktifken Türkçe belge sohbeti, sayfa numaralı kaynaklar ve anlık token karşılaştırması"
+                width="1280"
+                height="800"
+                loading="eager"
+              />
+            </div>
+
+            <p class="showcase-caption" id="showcase-caption">
+              Katı RAG aktifken yalnızca ilgili belge parçaları modele gönderilir; her yanıtta sayfa
+              numaralı kaynaklar ve anlık token tasarrufu gösterilir.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Öne Çıkan Özellikler (4 Kart) -->
+      <section class="section section-surface" id="ozellikler">
+        <div class="container">
+          <div class="section-head">
+            <h2>Öne çıkan özellikler</h2>
+            <p>
+              Masaüstü sohbet uygulaması ve dahili MCP sunucusu aynı yerel indeksi paylaşır;
+              belgelerinizi ve görsellerinizi hızla doğrulanabilir yanıtlara dönüştürür.
+            </p>
+          </div>
+
+          <div class="features-grid">
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M12 3 5 6v6c0 4.6 3 8.1 7 9 4-.9 7-4.4 7-9V6l-7-3Z"
+                  />
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="m9.2 12.2 2 2 3.8-4.2"
+                  />
+                </svg>
+              </div>
+              <h3>Tamamen Yerel ve Gizli</h3>
+              <p>
+                Veriler cihazdan çıkmaz; belge indeksleme, PDF OCR ve vektör araması tamamen
+                makinenizde yapılır. Ollama ve OpenAI uyumlu yerel sunucularla uçtan uca çevrimdışı
+                çalışır.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"
+                  />
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M14 3v5h5M9 13h6M9 17h4"
+                  />
+                </svg>
+              </div>
+              <h3>Katı RAG ve Token Tasarrufu</h3>
+              <p>
+                Tüm klasörü veya uzun PDF'leri modele aktarmak yerine yalnızca ilgili belge
+                parçalarını gönderir. Gerçek kullanımda %93'e varan token tasarrufu ve sayfa
+                numaralı kaynak gösterimi sağlar.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <rect
+                    x="3"
+                    y="4"
+                    width="18"
+                    height="16"
+                    rx="2.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                  />
+                  <circle cx="8.5" cy="9.5" r="1.5" fill="currentColor" />
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="m21 15.5-4.8-4.8a1.2 1.2 0 0 0-1.7 0L6 19.2"
+                  />
+                </svg>
+              </div>
+              <h3>Görsel Arama (Gözcü-Bilge)</h3>
+              <p>
+                PDF sayfalarındaki diyagramları, slaytları ve klasörlerinizdeki görselleri Türkçe
+                doğal dil ile arayın. Gözcü-Bilge v2, CPU RapidOCR ve FTS5 hibrit puanlamasıyla
+                teknik terimleri de yakalar.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <rect
+                    x="3"
+                    y="4"
+                    width="18"
+                    height="16"
+                    rx="2.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                  />
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="m8 10 3 2.5L8 15m5 0h3.5"
+                  />
+                </svg>
+              </div>
+              <h3>Esnek Model ve CLI Desteği</h3>
+              <p>
+                Ollama ve LM Studio gibi yerel modellerin yanında sisteminizde kurulu Claude Code,
+                Agy CLI ve Codex CLI ile doğrudan entegre çalışır; mevcut aboneliklerinizle ek API
+                anahtarı gerekmez.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Gerçek Kullanım / Token Karşılaştırması -->
+      <section class="section" id="tasarruf">
+        <div class="container">
+          <div class="benchmark-layout">
+            <div class="benchmark-copy">
+              <h2>Gerçek belge testinde %93 token tasarrufu</h2>
+              <p>
+                9 PDF dosyasından oluşan gerçek kullanım testinde tüm belgeleri bağlama eklemek
+                yerine Kâşif Katı RAG ile yalnızca soruya karşılık gelen parçalar modele iletildi.
+              </p>
+              <ul class="check-list">
+                <li>
+                  <strong>14,2× daha küçük bağlam yükü:</strong> Yerel modellerde daha hızlı yanıt,
+                  bulut modellerde belirgin maliyet düşüşü.
+                </li>
+                <li>
+                  <strong>Doğrulanabilir kaynaklar:</strong> Her yanıt hangi PDF dosyasının hangi
+                  sayfasından üretildiğini açıkça listeler.
+                </li>
+                <li>
+                  <strong>Sıfır-token kısa devre:</strong> Katı RAG açıkken eşiği geçen parça yoksa
+                  modeli boşuna çağırmaz.
+                </li>
+              </ul>
+            </div>
+
+            <div class="benchmark-card" aria-label="9 PDF gerçek test token karşılaştırması">
+              <div class="benchmark-card-header">
+                <div>
+                  <div class="benchmark-title">9 PDF gerçek kullanım testi</div>
+                  <div class="benchmark-subtitle">Modele gönderilen bağlam token sayısı</div>
+                </div>
+                <span class="saving-badge">%93 tasarruf</span>
+              </div>
+
+              <div class="metric-headline">
+                <span class="metric-before mono">22.109</span>
+                <span class="metric-divider" aria-hidden="true">→</span>
+                <span class="metric-after mono">1.553</span>
+                <span class="metric-unit">token</span>
+              </div>
+
+              <div class="bar-group">
+                <div class="bar-item">
+                  <div class="bar-label-row">
+                    <span>Kâşif olmadan (9 PDF tam metin)</span>
+                    <strong class="mono">22.109 token</strong>
+                  </div>
+                  <div class="bar-track" aria-hidden="true">
+                    <div class="bar-fill bar-fill-baseline" style="width: 100%"></div>
+                  </div>
+                </div>
+
+                <div class="bar-item">
+                  <div class="bar-label-row">
+                    <span>Kâşif Katı RAG ile (ilgili parçalar)</span>
+                    <strong class="mono accent-text">1.553 token</strong>
+                  </div>
+                  <div class="bar-track" aria-hidden="true">
+                    <div class="bar-fill bar-fill-kasif" style="width: 7.02%"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="benchmark-footnote">
+                <span>Tasarruf edilen bağlam</span>
+                <strong class="mono">20.556 token</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Hızlı Kurulum (3 Adım) -->
+      <section class="section section-surface" id="nasil-calisir">
+        <div class="container">
+          <div class="section-head">
+            <h2>Üç adımda hızlı kurulum</h2>
+            <p>
+              Yapılandırma dosyalarıyla uğraşmadan kurulum sihirbazı ve dahili Model Yöneticisi ile
+              dakikalar içinde çalışmaya başlayın.
+            </p>
+          </div>
+
+          <ol class="steps-grid">
+            <li class="step-card">
+              <span class="step-num mono" aria-hidden="true">1</span>
+              <h3>İndir ve kur</h3>
+              <p>
+                GitHub Releases sayfasından Windows için <strong>v0.2.1</strong>
+                <code>.exe</code> veya <code>.msi</code> paketini kurun. İlk açılışta Model
+                Yöneticisi gerekli BİLGE modelini indirmenize veya yerel klasörünüzü seçmenize
+                rehberlik eder.
+              </p>
+            </li>
+
+            <li class="step-card">
+              <span class="step-num mono" aria-hidden="true">2</span>
+              <h3>Klasör veya PDF ekle ve indeksle</h3>
+              <p>
+                Çalıştığınız klasörleri, PDF belgelerini veya görsel arşivlerini sol panelden
+                ekleyin. Kâşif metinleri, gömülü PDF görsellerini ve OCR içeriklerini artımlı olarak
+                cihazınızda indeksler.
+              </p>
+            </li>
+
+            <li class="step-card">
+              <span class="step-num mono" aria-hidden="true">3</span>
+              <h3>Yerel model veya CLI seçip sor</h3>
+              <p>
+                Ollama veya LM Studio ile tamamen çevrimdışı sohbet edin ya da Claude Code, Agy CLI
+                ve Codex CLI sağlayıcılarından birini seçerek kaynak gösterimli sorular sorun.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- İndirme Çağrısı Bandı -->
+      <section class="section" id="indir">
+        <div class="container">
+          <div class="cta-banner">
+            <div class="cta-copy">
+              <h2>Kâşif v0.2.1'i hemen indirin</h2>
+              <p>
+                Windows 10 ve 11 (64-bit) için hazır kurulum paketleri. Kaynak kodu, Python kurulumu
+                ve MCP sunucu yapılandırması GitHub deposunda.
+              </p>
+            </div>
+
+            <div class="cta-actions">
+              <a
+                class="btn btn-white btn-lg"
+                href="https://github.com/alpsei/kasif/releases/tag/v0.2.1"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-release-asset="exe"
+              >
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"
+                  />
+                </svg>
+                <span>Kurulum Dosyası (.exe)</span>
+              </a>
+
+              <a
+                class="btn btn-cta-ghost btn-lg"
+                href="https://github.com/alpsei/kasif/releases/tag/v0.2.1"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-release-asset="msi"
+              >
+                <span>MSI Paketi (.msi)</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Alt Bilgi (Footer) -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand-col">
+          <div class="footer-brand">
+            <img
+              src="./assets/kasif_icon.svg"
+              alt="Kâşif logosu"
+              width="28"
+              height="28"
+            />
+            <span class="brand-name">Kâşif</span>
+            <span class="version-pill">v0.2.1</span>
+          </div>
+          <p class="footer-note">
+            Açık kaynak kodlu yerel Türkçe belge ve görsel arama motoru.
+            <a
+              href="https://github.com/alpsei/kasif/blob/main/LICENSE"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              MIT Lisansı
+            </a>
+            ile dağıtılır.
+          </p>
+          <p class="footer-attribution">
+            Built with Bilge —
+            <a href="https://bilge.gov.tr/license" target="_blank" rel="noopener noreferrer">
+              bilge.gov.tr/license
+            </a>
+            (Kâşif bağımsız bir açık kaynak projesidir; resmi bir TÜBİTAK BİLGEM ürünü değildir.)
+          </p>
+        </div>
+
+        <div class="footer-links-grid">
+          <div class="footer-col">
+            <h3>GitHub</h3>
+            <ul>
+              <li>
+                <a
+                  href="https://github.com/alpsei/kasif"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Kaynak Kodu
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/alpsei/kasif/releases/tag/v0.2.1"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Sürüm v0.2.1
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/alpsei/kasif/issues"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Sorun Bildir
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h3>Hugging Face</h3>
+            <ul>
+              <li>
+                <a
+                  href="https://huggingface.co/alpsei/gozcu-bilge-v2"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Gözcü-Bilge v2
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://huggingface.co/BILGEM-AI/Bilge-embedding-1B"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Bilge-embedding-1B
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://huggingface.co/google/siglip-so400m-patch14-384"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  SigLIP Vision
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Ekran Görüntüsü Büyütme Modalı -->
+    <div
+      class="lightbox"
+      id="lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Ekran görüntüsü önizlemesi"
+      hidden
+    >
+      <div class="lightbox-backdrop" data-close-lightbox></div>
+      <div class="lightbox-content">
+        <div class="lightbox-bar">
+          <span id="lightbox-title">Katı RAG Sohbet</span>
+          <button
+            type="button"
+            class="lightbox-close"
+            data-close-lightbox
+            aria-label="Önizlemeyi kapat"
+          >
+            Kapat
+          </button>
+        </div>
+        <img id="lightbox-image" src="./assets/chat-rag.png" alt="" />
+      </div>
+    </div>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>
