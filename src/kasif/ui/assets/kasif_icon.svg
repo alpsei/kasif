@@ -1,26 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <!-- Derin Çivit zemin -->
-  <rect x="10" y="10" width="236" height="236" rx="54" fill="#16212B" stroke="#294053" stroke-width="6"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#235882"/>
+      <stop offset="55%" stop-color="#14324B"/>
+      <stop offset="100%" stop-color="#0B1B2B"/>
+    </linearGradient>
+    <linearGradient id="facetLight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EBF3F8"/>
+    </linearGradient>
+    <linearGradient id="facetMid" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DCE9F2"/>
+      <stop offset="100%" stop-color="#C4DAE8"/>
+    </linearGradient>
+  </defs>
 
-  <!-- Belge formu -->
-  <path d="M62 52 H134 L164 82 V186 A12 12 0 0 1 152 198 H62 A12 12 0 0 1 50 186 V64 A12 12 0 0 1 62 52 Z"
-        fill="#1E3040" stroke="#E8F1F6" stroke-width="10" stroke-linejoin="round"/>
-  <!-- Kıvrık köşe çizgisi -->
-  <path d="M132 52 V84 H164" fill="none" stroke="#E8F1F6" stroke-width="9" stroke-linejoin="round"/>
+  <!-- Derin lacivert-çivit zemin -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)" stroke="#8EC5E4" stroke-opacity="0.24" stroke-width="3"/>
 
-  <!-- Sade belge metin çizgileri -->
-  <line x1="74" y1="106" x2="124" y2="106" stroke="#8FB7CC" stroke-width="10" stroke-linecap="round"/>
-  <line x1="74" y1="134" x2="112" y2="134" stroke="#6E9AB2" stroke-width="10" stroke-linecap="round"/>
-  <line x1="74" y1="162" x2="102" y2="162" stroke="#537F97" stroke-width="10" stroke-linecap="round"/>
+  <!-- Geometrik K monogramı: dikey gövde -->
+  <polygon points="58,52 79,52 79,204 58,204" fill="url(#facetLight)"/>
+  <polygon points="79,52 99,52 99,204 79,204" fill="url(#facetMid)"/>
 
-  <!-- Keşif merceği sapı -->
-  <line x1="184" y1="184" x2="210" y2="210" stroke="#55B2DC" stroke-width="16" stroke-linecap="round"/>
+  <!-- Üst diyagonal kol -->
+  <polygon points="103,108 154,52 162,74 115,122" fill="url(#facetLight)"/>
+  <polygon points="154,52 204,52 162,74" fill="#EEF6FB"/>
+  <polygon points="204,52 138,128 115,122 162,74" fill="url(#facetMid)"/>
 
-  <!-- Keşif merceği çerçevesi -->
-  <circle cx="152" cy="152" r="46" fill="#16212B" stroke="#55B2DC" stroke-width="12"/>
+  <!-- Alt diyagonal kol -->
+  <polygon points="115,134 138,128 162,182 103,148" fill="url(#facetMid)"/>
+  <polygon points="138,128 204,204 162,182" fill="url(#facetLight)"/>
+  <polygon points="162,182 204,204 154,204" fill="#CBDCE8"/>
 
-  <!-- Mercek içindeki 4 yönlü Kâşif pusula yıldızı -->
-  <path d="M152 121 L160 144 L183 152 L160 160 L152 183 L144 160 L121 152 L144 144 Z"
-        fill="#FFFFFF"/>
-  <circle cx="152" cy="152" r="6" fill="#1D5B79"/>
+  <!-- Merkez keşif yıldızı kesimi ve kıvılcım -->
+  <path d="M100 104 L109 120 L125 128 L109 136 L100 152 L91 136 L75 128 L91 120 Z" fill="#10293E"/>
+  <path d="M100 113 L105 123 L115 128 L105 133 L100 143 L95 133 L85 128 L95 123 Z" fill="#FFFFFF"/>
 </svg>
